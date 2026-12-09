@@ -163,6 +163,19 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   const esc4 = await page.evaluate(() => { const on = !!document.getElementById('gSheet'); G.closeSheet(true); return on; });
   ok('Escape closes the log sheet, settings and game sheets (not locked ones)', !esc1 && !esc2 && !esc3 && esc4, { esc1, esc2, esc3, esc4 });
 
+  // --- a workout from an earlier day can be deleted from its edit sheet, with Undo
+  const del = await page.evaluate(() => {
+    const y = new Date(); y.setDate(y.getDate() - 3);
+    workouts = [{ id: 11, exercise: 'Squats', amount: 10, sets: 1, unit: 'reps', date: dateKey(y), time: '10:00' }, { id: 12, exercise: 'Lunges', amount: 8, sets: 1, unit: 'reps', date: dateKey(y), time: '11:00' }]; persist();
+    openAdd(); const hiddenOnNew = getComputedStyle(document.getElementById('deleteEntryBtn')).display === 'none'; closeModal();
+    editWorkout(11); const shown = getComputedStyle(document.getElementById('deleteEntryBtn')).display !== 'none';
+    document.getElementById('deleteEntryBtn').click();
+    const gone = !workouts.some((w) => w.id === 11) && !document.getElementById('modal').classList.contains('open');
+    toastAction(); const back = workouts.some((w) => w.id === 11);
+    return { hiddenOnNew, shown, gone, back, stored: JSON.parse(localStorage.getItem('pulse-workouts-v2')).length };
+  });
+  ok('edit sheet can delete an older workout, and Undo brings it back', del.hiddenOnNew && del.shown && del.gone && del.back && del.stored === 2, del);
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }

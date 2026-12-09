@@ -720,6 +720,7 @@ input.field-bad,select.field-bad,input.field-bad:focus,select.field-bad:focus{bo
 </div>
 <div><label>Notes (optional)</label><input id="notes" type="text" placeholder="How was your workout?"></div>
 <button class="save" id="saveBtn" onclick="saveWorkout()">💾 Save Workout</button>
+<button class="save secondary" id="deleteEntryBtn" type="button" style="display:none;margin-top:8px;color:var(--red)" onclick="deleteEditingWorkout()">🗑️ Delete this workout</button>
 </div>
 </div>
 
@@ -1642,6 +1643,7 @@ function openAdd() {
   editingId = null;
   document.getElementById("modalTitle").textContent = "Log a Workout";
   document.getElementById("saveBtn").textContent = "💾 Save Workout";
+  document.getElementById("deleteEntryBtn").style.display = "none";
   document.getElementById("modal").classList.add("open");
   document.getElementById("entryDate").value = todayKey();
   document.getElementById("entryTime").value = new Date().toTimeString().slice(0, 5);
@@ -1660,6 +1662,7 @@ function editWorkout(id) {
   editingId = id;
   document.getElementById("modalTitle").textContent = "Edit Workout";
   document.getElementById("saveBtn").textContent = "💾 Update Workout";
+  document.getElementById("deleteEntryBtn").style.display = "";
   document.getElementById("modal").classList.add("open");
   const es = document.getElementById("exSearch"); if (es) es.value = "";
   selected = exMeta(w.exercise) ? w.exercise : "Custom";
@@ -1896,6 +1899,15 @@ function saveWorkout() {
 
   // Check achievements and level ups after persist
   setTimeout(checkAchievementsAndLevels, 100);
+}
+
+// Delete from the edit sheet: the only way to remove a workout from an earlier day (History opens the editor).
+function deleteEditingWorkout() {
+  const id = editingId;
+  if (id === null) return;
+  closeModal();
+  clearModalFields();
+  removeWorkout(id); // shows the usual Undo toast
 }
 
 function removeWorkout(id) {
@@ -3778,7 +3790,7 @@ function renderHistory() {
     dates.map(d =>
       `<div class="historyRow">
         <div class="hdate">${fmtDate(d)}</div>
-        <div class="hitems">${byDate.get(d).map(x =>
+        <div class="hitems">${byDate.get(d).slice().sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(x =>
           `<span class="pill" onclick="editWorkout(${x.id})" style="cursor:pointer">${icon(x.exercise)} ${esc(x.exercise)} · ${(x.sets||1)>1?x.sets+'×':''}${x.amount} ${x.unit}${x.weight ? ' @' + x.weight + 'kg' : ''} ${x.isPR ? '🏆' : ''} ${x.feeling || ''}${x.notes ? ' · ' + esc(x.notes) : ''}</span>`
         ).join("")}</div>
       </div>`
