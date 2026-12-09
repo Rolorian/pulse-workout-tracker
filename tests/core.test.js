@@ -61,6 +61,29 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('legacy import keeps sets and extra fields, and ids stay unique', imp.n === 2 && imp.sets === 4 && imp.bonus === 1.5 && imp.lsets === 2 && imp.uniq === 2, imp);
   ok('new workout ids never repeat', await page.evaluate(() => { const a = newWorkoutId(); workouts.push({ id: a, exercise: 'Squats', amount: 1, sets: 1, unit: 'reps', date: todayKey() }); const b = newWorkoutId(); workouts.pop(); return a !== b; }));
 
+  // --- logging form: clear feedback, typo guard, re-log copies sets and weight
+  const form = await page.evaluate(() => {
+    const realConfirm = window.confirm; const n0 = workouts.length; const out = {};
+    openAdd(); selectEx('Squats', 'reps'); document.getElementById('amount').value = ''; saveWorkout();
+    out.blank = { saved: workouts.length !== n0, bad: document.getElementById('amount').classList.contains('field-bad'), toast: document.getElementById('toastMsg').textContent, open: document.getElementById('modal').classList.contains('open') };
+    window.confirm = () => false; document.getElementById('amount').value = '2000'; saveWorkout();
+    out.typoCancel = workouts.length !== n0;
+    window.confirm = () => true; document.getElementById('amount').value = '2000'; saveWorkout();
+    out.typoOk = workouts.length === n0 + 1 && workouts[workouts.length - 1].amount === 2000;
+    workouts.pop(); persist();
+    openAdd(); selectEx('Bench press', 'reps'); document.getElementById('amount').value = '8'; document.getElementById('sets').value = '4'; document.getElementById('weight').value = '60'; document.getElementById('entryDate').value = ''; saveWorkout();
+    const last = workouts[workouts.length - 1]; out.dateFallback = last.date === todayKey();
+    openAdd(); quickReLog(true); out.relog = { ex: selected, amt: document.getElementById('amount').value, sets: document.getElementById('sets').value, kg: document.getElementById('weight').value };
+    closeModal(); window.confirm = realConfirm;
+    openAdd(); selectNewCustom(); document.getElementById('amount').value = '5'; saveWorkout(); out.noName = document.getElementById('customNameInput').classList.contains('field-bad'); closeModal();
+    return out;
+  });
+  ok('saving with no amount explains why and keeps the form open', !form.blank.saved && form.blank.bad && /amount|how much/i.test(form.blank.toast) && form.blank.open, form.blank);
+  ok('an implausible amount asks first; Cancel saves nothing', form.typoCancel === false && form.typoOk === true, form);
+  ok('an empty date saves as today', form.dateFallback);
+  ok('+1 More copies sets and weight and adds one', form.relog.ex === 'Bench press' && form.relog.amt === '9' && form.relog.sets === '4' && form.relog.kg === '60', form.relog);
+  ok('a custom exercise with no name is flagged', form.noName);
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }
