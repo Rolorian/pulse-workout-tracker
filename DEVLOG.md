@@ -329,3 +329,40 @@ Every library is a local, audited copy (see `vendor/README.md`). The app still m
   - Ground scatter (grass clumps, reeds, shrubs, twigs, flowers) uses a dark outline in its own colour, not black, with three-tone shading. Before, the shrub and reeds blended into the grass and only their black outlines showed.
 - Village decoration no longer lands on roads.
 - Not changed: buildings, trees, rocks, the hero and NPC sprites. They already share the same chunky style.
+
+## Reliability pass — cache pulse-v36 to pulse-v49
+Autonomous engineering session: bugs, speed, save safety, tests. No new game systems; nothing removed.
+
+**Bugs fixed**
+- Totals ignored sets (3 × 30 press-ups showed as 30): Today summary, weekly wrap, monthly insights, best session, weekly chart, breakdown, reps/volume achievements and, most importantly, the Daily Minimum. Daily Minimum also converts a plank logged in seconds to minutes.
+- Routines dropped sets when saved and re-logged (a 3-set day came back as 1 set).
+- Importing an older workouts-only backup dropped sets and every extra field.
+- Rest timer: deadline-based (no drift or freeze), pause keeps the exact time left, starting again after a finished rest no longer ends at once. Workout timer keeps counting while the phone is locked.
+- Week cards: the weekly chart showed next week on Sundays; Weekly Wrap always dropped the first day of the week. Weeks are Monday–Sunday everywhere now.
+- Dates west of UTC: the 1st of the month counted in the previous month; 7- and 30-day windows were a day off.
+- Older workouts couldn't be deleted at all: the edit sheet now has "Delete this workout" (with Undo).
+- Editing an entry reset its category; anniversary used the first list entry instead of the earliest day.
+- Habit Tower canvas threw every frame inside a closed fold once the tower reached 52 blocks.
+- Service worker answered an uncached script offline with the HTML page.
+- 12 console errors per launch from vibrating before the first tap.
+
+**Security**
+- A custom exercise name (typed, or from a shared backup) could inject HTML in five cards. Templates escape it now, and saves are cleaned on load: names swap < > " for look-alikes, units/times/feelings/icons/ids are checked, malformed entries are set aside under pulse-corrupt-* keys (never deleted).
+
+**Speed** (6,000-log history)
+- render() 375 ms → ~75 ms: one-pass streaks, cached custom-exercise lookups, achievement checks once per render, History drawn 30 days at a time ("Show older days").
+- Cold start at 4× CPU throttle 2.28 s → 1.87 s: the Habit Tower and hero drawing no longer walk the whole history every animation frame.
+- Galaxy and Future stop drawing when you leave them (idle script time on other tabs 21 → 4 ms/s).
+
+**Workout tracking**
+- Weighted PRs: a new best estimated 1RM counts (6 × 80 kg after 10 × 20 kg). Additive: no old PR is taken away. Records show the heaviest set.
+- Log form: says what's missing instead of doing nothing, asks before saving an implausible amount (typo guard), empty date = today, "Re-log"/"+1" copy sets and weight.
+- Escape closes the log sheet, Settings and game sheets; focus returns to the opener.
+
+**Tests and tooling**
+- New: tests/core.test.js (~40 checks), tests/offline.test.js, tests/run.sh (one command; also runs core in America/Los_Angeles), .github/workflows/tests.yml (CI on push and PR).
+- Lighthouse (run locally, not added to the repo): accessibility 93, best practices 96 → console errors and label mismatch fixed.
+
+**Left as decisions for later** (would change existing levels or the feel of the app)
+- XP per unit is uneven: 1 minute of a seconds-hold is 6 XP but 1 minute of plank is 3 XP, and running (5 XP/km) earns far less per minute than rowing (3 XP/min). Rebalancing would move existing skill levels up or down.
+- The viewport blocks pinch-zoom (user-scalable=no), and some labels are 7–9 px. Both are flagged by Lighthouse; changing them may affect the Realm's touch controls and the compact layout.
