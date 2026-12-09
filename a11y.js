@@ -10,7 +10,7 @@
   const label = (sel, text) => document.querySelectorAll(sel).forEach((e) => { if (!e.getAttribute('aria-label')) e.setAttribute('aria-label', text); });
   function pass() {
     label('#fab', 'Log a workout'); const wc = document.getElementById('walletChip'); if (wc && !wc.querySelector('.sr-only')) { wc.insertAdjacentHTML('afterbegin', '<span class="sr-only">Open Loot. Coins and gems: </span>'); wc.removeAttribute('aria-label'); } // the visible numbers stay part of the spoken name
-    label('button[onclick="openSettings()"]', 'Settings');
+    label('button[onclick="showSettings()"]', 'Settings');
     label('#rlCanvas, #realm canvas', 'The Realm game view');
     const nav = document.getElementById('navbar'); if (nav && !nav.getAttribute('role')) { nav.setAttribute('role', 'navigation'); nav.setAttribute('aria-label', 'Main'); }
     document.querySelectorAll('#navbar [data-nav]').forEach((b) => { if (b.classList.contains('on')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });

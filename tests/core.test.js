@@ -213,6 +213,26 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('workout timer includes time spent with the phone locked', wt === '00:01:05', wt);
   await page.evaluate(() => resetWorkoutTimer());
 
+  // --- weeks run Monday to Sunday; on a Sunday evening this week's cards still show this week
+  const sun = await ctx.newPage(); sun.on('pageerror', (e) => errs.push('sunday: ' + e.message));
+  await sun.clock.setFixedTime(new Date(2026, 11, 13, 19, 30)); // Sunday 13 Dec 2026, 19:30 local
+  await sun.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
+  await sun.goto(URL + '/index.html', { waitUntil: 'networkidle' });
+  const wk = await sun.evaluate(() => {
+    workouts = [
+      { id: 1, exercise: 'Squats', amount: 10, sets: 1, unit: 'reps', date: '2026-12-07', time: '08:00' }, // Monday
+      { id: 2, exercise: 'Jogging', amount: 2.6, sets: 1, unit: 'km', date: '2026-12-13', time: '07:00' }, // today (Sunday), early
+      { id: 3, exercise: 'Jogging', amount: 7.5, sets: 1, unit: 'km', date: '2026-12-13', time: '09:00' },
+      { id: 4, exercise: 'Squats', amount: 99, sets: 1, unit: 'reps', date: '2026-12-06', time: '08:00' }]; // last Sunday: not this week
+    persist(); renderWeeklyWrap(); renderWeeklyChart();
+    const wrap = document.getElementById('weeklyWrap').textContent.replace(/\s+/g, ' ');
+    const vals = [...document.querySelectorAll('#weeklyChart .chart-point .value')].map((v) => v.textContent);
+    return { wrap, vals, km: document.getElementById('todayDistance').textContent };
+  });
+  ok('weekly chart on a Sunday shows this Monday–Sunday', wk.vals[0] === '10' && wk.vals[6] === '10.1', wk.vals);
+  ok('weekly wrap includes Monday and today, not last Sunday, and rounds km', /Workouts\s*3\b/.test(wk.wrap) && /Total Reps\s*10\b/.test(wk.wrap) && /Total KM\s*10\.1\b/.test(wk.wrap) && wk.km === '10.1 km', wk);
+  await sun.close();
+
   ok('no console errors', errs.length === 0, errs.slice(0, 5)); ok('no outside requests', net.length === 0, net.slice(0, 5));
   await b.close(); console.log(fails.length ? '\n' + fails.length + ' FAILED' : '\nALL PASSED'); process.exit(fails.length ? 1 : 0);
 })();

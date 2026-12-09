@@ -1461,6 +1461,11 @@ const ACHIEVEMENTS = [
 ];
 
 // How much a log adds up to: amount per set × sets (3 × 15 press-ups is 45). Totals everywhere use this.
+// Local midnight on the Monday of d's week (weeks run Monday to Sunday everywhere in Pulse).
+function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+// Sums of decimals (2.6 + 7.5 km) can come out as 10.100000000000001; show at most two decimals.
+function round2(n) { return Math.round(n * 100) / 100; }
+
 function vol(w) { return (Number(w.amount) || 0) * (w.sets || 1); }
 // The same, expressed in another unit where that makes sense (seconds <-> minutes); 0 if it can't be.
 function volIn(w, unit) {
@@ -2478,7 +2483,7 @@ function render() {
   document.getElementById("streakDisplay").textContent = streak;
 
   let km = td.filter(x => x.unit === "km").reduce((s, x) => s + vol(x), 0);
-  document.getElementById("todayDistance").textContent = km ? km + " km" : "";
+  document.getElementById("todayDistance").textContent = km ? round2(km) + " km" : "";
 
   let mot = td.length ? "Nice work — keep the momentum going." : "Ready when you are.";
   if (streak >= 7) mot = `🔥 ${streak}-day streak! Unstoppable!`;
@@ -2791,22 +2796,21 @@ function renderThisDayLastYear() {
 function renderWeeklyWrap() {
   const container = document.getElementById('weeklyWrap');
   const now = new Date();
-  const start = new Date(now);
-  start.setDate(start.getDate() - start.getDay());
+  // compare day keys: new Date("yyyy-mm-dd") is UTC midnight, which dropped the first day of the week
+  // (and shifted days west of UTC) when compared with a local time
+  const start = mondayOf(now);
   const end = new Date(start);
   end.setDate(end.getDate() + 6);
-  const weekWorkouts = workouts.filter(w => {
-    const d = new Date(w.date);
-    return d >= start && d <= end;
-  });
+  const startKey = dateKey(start), endKey = dateKey(end);
+  const weekWorkouts = workouts.filter(w => w.date >= startKey && w.date <= endKey);
   if (weekWorkouts.length === 0) {
     container.innerHTML = '<div class="empty">Log workouts this week to see your wrap!</div>';
     return;
   }
   const totalWorkouts = weekWorkouts.length;
   const totalReps = weekWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + vol(x), 0);
-  const totalMins = weekWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + vol(x), 0);
-  const totalKm = weekWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + vol(x), 0);
+  const totalMins = round2(weekWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + vol(x), 0));
+  const totalKm = round2(weekWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + vol(x), 0));
   const prs = weekWorkouts.filter(x => x.isPR).length;
   const streak = getStreak();
   const dayCounts = {};
@@ -3001,8 +3005,8 @@ function renderAchievements(unlockedIds) {
 function renderWeeklyChart() {
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const data = days.map((_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - d.getDay() + i + 1);
+    const d = mondayOf(new Date()); // on Sundays this used to land on next week's Monday
+    d.setDate(d.getDate() + i);
     const key = dateKey(d);
     return workouts.filter(w => w.date === key).reduce((s, w) => s + vol(w), 0);
   });
@@ -3224,8 +3228,8 @@ function renderVolumeTrend() {
   const now = new Date();
   const weeks = [];
   for (let i = 7; i >= 0; i--) {
-    const wStart = new Date(now);
-    wStart.setDate(wStart.getDate() - (i * 7 + now.getDay()));
+    const wStart = mondayOf(now);
+    wStart.setDate(wStart.getDate() - i * 7);
     const wEnd = new Date(wStart);
     wEnd.setDate(wEnd.getDate() + 6);
     const startKey = dateKey(wStart);
