@@ -138,6 +138,19 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   });
   ok('editing keeps an entry\'s category; switching exercise drops it', cat.kept === 'cardio' && cat.moved === null && cat.amt === 12, cat);
 
+  // --- every set counts in totals; the Daily Minimum converts seconds to minutes
+  const tot = await page.evaluate(() => {
+    const t = todayKey();
+    workouts = [{ id: 1, exercise: 'Press-ups', amount: 30, sets: 3, unit: 'reps', date: t, time: '10:00' },
+      { id: 2, exercise: 'Plank', amount: 90, sets: 2, unit: 'seconds', date: t, time: '10:05' },
+      { id: 3, exercise: 'Jogging', amount: 2.5, sets: 2, unit: 'km', date: t, time: '10:10' }];
+    persist(); renderMinimumTab();
+    const rows = [...document.querySelectorAll('#minimumProgress > *')].map((r) => r.textContent.replace(/\s+/g, ' ').trim());
+    return { reps: getTotalReps(), today: document.getElementById('repTotal').textContent, km: document.getElementById('todayDistance').textContent, rows: rows.filter((r) => /Press|Plank|Jog/.test(r)) };
+  });
+  ok('totals count every set (3 × 30 = 90 reps, 2 × 2.5 km = 5 km)', tot.reps === 90 && tot.today === '90' && tot.km === '5 km', tot);
+  ok('Daily Minimum: 3 × 30 press-ups is 90/100, 2 × 90 s plank is 3/5 min, 2 × 2.5 km jog done', tot.rows.some((r) => /Press.*90%/.test(r)) && tot.rows.some((r) => /Plank.*60%/.test(r)) && tot.rows.some((r) => /Jogging.*✅/.test(r)), tot.rows);
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }

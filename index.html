@@ -1460,12 +1460,22 @@ const ACHIEVEMENTS = [
   { id: 'hundred', name: 'Centurion', desc: '100 workouts', icon: '💯', category: 'special', tier: 'gold', check: () => workouts.length >= 100 },
 ];
 
+// How much a log adds up to: amount per set × sets (3 × 15 press-ups is 45). Totals everywhere use this.
+function vol(w) { return (Number(w.amount) || 0) * (w.sets || 1); }
+// The same, expressed in another unit where that makes sense (seconds <-> minutes); 0 if it can't be.
+function volIn(w, unit) {
+  if (w.unit === unit) return vol(w);
+  if (w.unit === 'seconds' && unit === 'minutes') return vol(w) / 60;
+  if (w.unit === 'minutes' && unit === 'seconds') return vol(w) * 60;
+  return 0;
+}
+
 function getTotalForExercise(ex) {
-  return workouts.filter(w => w.exercise === ex).reduce((s, w) => s + w.amount, 0);
+  return workouts.filter(w => w.exercise === ex).reduce((s, w) => s + vol(w), 0);
 }
 
 function getTotalReps() {
-  return workouts.filter(w => w.unit === 'reps').reduce((s, w) => s + w.amount, 0);
+  return workouts.filter(w => w.unit === 'reps').reduce((s, w) => s + vol(w), 0);
 }
 
 function getUniqueExercises() {
@@ -1473,7 +1483,7 @@ function getUniqueExercises() {
 }
 
 function getTotalVolume() {
-  return workouts.reduce((s, w) => s + w.amount, 0);
+  return workouts.reduce((s, w) => s + vol(w), 0);
 }
 
 function getStreak() {
@@ -1505,9 +1515,9 @@ function getBestSession() {
   let bestScore = 0;
   Object.keys(sessions).forEach(date => {
     const dayWorkouts = sessions[date];
-    const totalReps = dayWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + x.amount, 0);
-    const totalMins = dayWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + x.amount, 0);
-    const totalKm = dayWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + x.amount, 0);
+    const totalReps = dayWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + vol(x), 0);
+    const totalMins = dayWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + vol(x), 0);
+    const totalKm = dayWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + vol(x), 0);
     const prs = dayWorkouts.filter(x => x.isPR).length;
     const volume = totalReps + (totalMins * 3) + (totalKm * 5);
     const score = volume + (prs * 20);
@@ -2394,7 +2404,7 @@ function renderMinimumTab() {
     let progress = 0;
     const matchingWorkouts = todayWorkouts.filter(w => w.exercise === m.name);
     if (matchingWorkouts.length > 0) {
-      progress = matchingWorkouts.reduce((s, w) => s + w.amount, 0);
+      progress = matchingWorkouts.reduce((s, w) => s + volIn(w, m.unit), 0); // every set counts; a plank in seconds counts toward minutes
     }
     const pct = Math.min((progress / m.target) * 100, 100);
     totalProgress += pct;
@@ -2467,7 +2477,7 @@ function render() {
   let streak = getStreak();
   document.getElementById("streakDisplay").textContent = streak;
 
-  let km = td.filter(x => x.unit === "km").reduce((s, x) => s + x.amount, 0);
+  let km = td.filter(x => x.unit === "km").reduce((s, x) => s + vol(x), 0);
   document.getElementById("todayDistance").textContent = km ? km + " km" : "";
 
   let mot = td.length ? "Nice work — keep the momentum going." : "Ready when you are.";
@@ -2600,8 +2610,8 @@ function renderTodayChart(td) {
     container.innerHTML = '<div class="empty">No workouts logged today.<br>Log something to see your stats!</div>';
     return;
   }
-  const reps = td.filter(x => x.unit === 'reps').reduce((s, x) => s + x.amount, 0);
-  const mins = Math.round(td.filter(x => x.unit === 'minutes').reduce((s, x) => s + x.amount, 0));
+  const reps = td.filter(x => x.unit === 'reps').reduce((s, x) => s + vol(x), 0);
+  const mins = Math.round(td.filter(x => x.unit === 'minutes').reduce((s, x) => s + vol(x), 0));
   const sets = td.length;
   const prs = td.filter(x => x.isPR).length;
   const data = [reps, mins, sets, prs];
@@ -2741,12 +2751,12 @@ function renderThisDayLastYear() {
     return;
   }
   const todayWorkouts = workouts.filter(w => w.date === todayKey());
-  const lastYearReps = lastYearWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + x.amount, 0);
-  const lastYearMins = lastYearWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + x.amount, 0);
-  const lastYearKm = lastYearWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + x.amount, 0);
-  const todayReps = todayWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + x.amount, 0);
-  const todayMins = todayWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + x.amount, 0);
-  const todayKm = todayWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + x.amount, 0);
+  const lastYearReps = lastYearWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + vol(x), 0);
+  const lastYearMins = lastYearWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + vol(x), 0);
+  const lastYearKm = lastYearWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + vol(x), 0);
+  const todayReps = todayWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + vol(x), 0);
+  const todayMins = todayWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + vol(x), 0);
+  const todayKm = todayWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + vol(x), 0);
   const repDiff = todayReps > 0 ? Math.round(((todayReps - lastYearReps) / lastYearReps) * 100) : 0;
   const minDiff = todayMins > 0 ? Math.round(((todayMins - lastYearMins) / lastYearMins) * 100) : 0;
   container.innerHTML = `
@@ -2794,9 +2804,9 @@ function renderWeeklyWrap() {
     return;
   }
   const totalWorkouts = weekWorkouts.length;
-  const totalReps = weekWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + x.amount, 0);
-  const totalMins = weekWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + x.amount, 0);
-  const totalKm = weekWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + x.amount, 0);
+  const totalReps = weekWorkouts.filter(x => x.unit === 'reps').reduce((s, x) => s + vol(x), 0);
+  const totalMins = weekWorkouts.filter(x => x.unit === 'minutes').reduce((s, x) => s + vol(x), 0);
+  const totalKm = weekWorkouts.filter(x => x.unit === 'km').reduce((s, x) => s + vol(x), 0);
   const prs = weekWorkouts.filter(x => x.isPR).length;
   const streak = getStreak();
   const dayCounts = {};
@@ -2994,7 +3004,7 @@ function renderWeeklyChart() {
     const d = new Date();
     d.setDate(d.getDate() - d.getDay() + i + 1);
     const key = dateKey(d);
-    return workouts.filter(w => w.date === key).reduce((s, w) => s + w.amount, 0);
+    return workouts.filter(w => w.date === key).reduce((s, w) => s + vol(w), 0);
   });
   const max = Math.max(...data, 1);
   const container = document.getElementById('weeklyChart');
@@ -3059,7 +3069,7 @@ function renderBreakdown() {
   let breakdown = {};
   workouts.forEach(w => {
     if (!breakdown[w.exercise]) breakdown[w.exercise] = { total: 0, count: 0, unit: w.unit };
-    breakdown[w.exercise].total += w.amount;
+    breakdown[w.exercise].total += vol(w);
     breakdown[w.exercise].count++;
   });
   const uniqueExs = Object.keys(breakdown);
@@ -3084,12 +3094,12 @@ function renderMonthlyInsights() {
     return d.getMonth() === month && d.getFullYear() === year;
   });
   const totalSessions = monthly.length;
-  const totalReps = monthly.filter(w => w.unit === 'reps').reduce((s, w) => s + w.amount, 0);
-  const totalMinutes = monthly.filter(w => w.unit === 'minutes').reduce((s, w) => s + w.amount, 0);
+  const totalReps = monthly.filter(w => w.unit === 'reps').reduce((s, w) => s + vol(w), 0);
+  const totalMinutes = monthly.filter(w => w.unit === 'minutes').reduce((s, w) => s + vol(w), 0);
   const avgPerSession = totalSessions > 0 ? (totalReps + totalMinutes) / totalSessions : 0;
   const bestDay = monthly.reduce((best, w) => {
     const date = w.date;
-    const dayTotal = monthly.filter(x => x.date === date).reduce((s, x) => s + x.amount, 0);
+    const dayTotal = monthly.filter(x => x.date === date).reduce((s, x) => s + vol(x), 0);
     return dayTotal > best.total ? { date, total: dayTotal } : best;
   }, { date: null, total: 0 });
   document.getElementById("monthlyInsights").innerHTML = `
@@ -3137,7 +3147,7 @@ function renderAnniversary() {
       found >= 180 ? '🎉 6 MONTH ANNIVERSARY!' :
       found >= 90 ? '🎉 3 MONTH ANNIVERSARY!' :
       '🎉 1 MONTH ANNIVERSARY!';
-    const totalVolume = workouts.reduce((s, w) => s + w.amount, 0);
+    const totalVolume = workouts.reduce((s, w) => s + vol(w), 0);
     const totalPRs = workouts.filter(w => w.isPR).length;
     const bestEx = Object.entries(workouts.reduce((acc, w) => {
       acc[w.exercise] = (acc[w.exercise] || 0) + 1;
