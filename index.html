@@ -1548,8 +1548,15 @@ const getGreeting = () => {
 // ============================================
 // Recompute PR flags across ALL workouts in chronological order, so back-dating
 // or deleting entries can never leave stale 🏆 flags behind.
+// Estimated one-rep max (Epley) for a weighted set of reps; 0 when the set has no weight.
+function est1RM(w) { return w && w.unit === 'reps' && w.weight > 0 && w.amount > 0 ? w.weight * (1 + w.amount / 30) : 0; }
+
+// A PR is a new best amount for that exercise and unit, or, for weighted reps, a new best estimated 1RM
+// (so 6 × 80 kg counts after 10 × 20 kg). The two bests are tracked separately, so adding the weight rule
+// only ever adds PRs: nothing that was a PR before stops being one.
 function recomputePRs() {
   const best = {}; // "exercise|unit" -> best amount seen so far (chronologically)
+  const best1RM = {}; // "exercise" -> best estimated 1RM so far
   const order = workouts.map((w, i) => i).sort((a, b) => {
     const wa = workouts[a], wb = workouts[b];
     const ka = (wa.date || '') + 'T' + (wa.time || '00:00');
@@ -1561,8 +1568,11 @@ function recomputePRs() {
   order.forEach(i => {
     const w = workouts[i];
     const k = w.exercise + '|' + w.unit;
-    if (best[k] === undefined || w.amount > best[k]) { w.isPR = true; best[k] = w.amount; }
-    else { w.isPR = false; }
+    let pr = false;
+    if (best[k] === undefined || w.amount > best[k]) { pr = true; best[k] = w.amount; }
+    const e = est1RM(w);
+    if (e > 0) { if (best1RM[w.exercise] !== undefined && e > best1RM[w.exercise] + 1e-9) pr = true; if (!(best1RM[w.exercise] >= e)) best1RM[w.exercise] = e; }
+    w.isPR = pr;
   });
 }
 
@@ -1825,11 +1835,14 @@ function saveWorkout() {
   }
 
   // Check for PR (for the celebratory popup; stored flags are set by recomputePRs)
-  let existingPRs = {};
+  let existingPRs = {}, existing1RM = 0;
   workouts.filter(w => w.exercise === name).forEach(w => {
     if (!existingPRs[w.unit] || w.amount > existingPRs[w.unit]) existingPRs[w.unit] = w.amount;
+    existing1RM = Math.max(existing1RM, est1RM(w));
   });
-  let isPR = !existingPRs[unit] || a > existingPRs[unit];
+  const new1RM = est1RM({ unit, amount: a, weight });
+  const weightPR = new1RM > 0 && existing1RM > 0 && new1RM > existing1RM + 1e-9;
+  let isPR = !existingPRs[unit] || a > existingPRs[unit] || weightPR;
 
   workouts.push({
     id: newWorkoutId(),
@@ -1847,13 +1860,14 @@ function saveWorkout() {
   });
 
   // Play sounds and haptics for PR
+  const prText = `🏆 NEW PR! ${name}: ${a} ${unit}` + (weight ? ` @ ${weight} kg` + (weightPR && !(a > (existingPRs[unit] || 0)) ? ` (est. 1RM ${Math.round(new1RM)} kg)` : '') : '');
   if (isPR) {
     haptic('success');
     playSound('pr');
     if (window.pulseSfx) setTimeout(() => pulseSfx('pr'), 380);
     // a pixel "NEW PR!" burst instead of a blocking alert (falls back to the alert if effects are unavailable)
-    if (window.pulseFx && pulseFx('levelUp', { x: .5, y: .4, w: .8, opts: { text: 'NEW PR!' } })) setTimeout(() => showToast(`🏆 NEW PR! ${name}: ${a} ${unit}`), 300);
-    else setTimeout(() => alert(`🏆 NEW PR! ${name}: ${a} ${unit}`), 100);
+    if (window.pulseFx && pulseFx('levelUp', { x: .5, y: .4, w: .8, opts: { text: 'NEW PR!' } })) setTimeout(() => showToast(prText), 300);
+    else setTimeout(() => alert(prText), 100);
   } else {
     haptic('medium');
     if (window.pulseSfx && settings.sound) pulseSfx('log'); else playSound('click');
@@ -3017,12 +3031,13 @@ function renderHeatmap() {
 // PRS
 // ============================================
 function renderPRs() {
-  let prMap = {};
+  let prMap = {}, heavy = {}; // heavy: exercise -> heaviest weighted set (ties go to more reps)
   workouts.forEach(w => {
     if (!prMap[w.exercise]) prMap[w.exercise] = {};
     if (!prMap[w.exercise][w.unit] || w.amount > prMap[w.exercise][w.unit]) {
       prMap[w.exercise][w.unit] = w.amount;
     }
+    if (est1RM(w) > 0) { const h = heavy[w.exercise]; if (!h || w.weight > h.weight || (w.weight === h.weight && w.amount > h.amount)) heavy[w.exercise] = w; }
   });
   const uniqueExs = Object.keys(prMap);
   document.getElementById("prList").innerHTML = uniqueExs.length ?
@@ -3030,7 +3045,7 @@ function renderPRs() {
       let entries = Object.entries(prMap[exName]);
       return `<div class="historyRow">🏆 <b>${esc(exName)}</b>: ${entries.map(([unit, amount]) =>
         `<span class="badge badge-gold">${amount} ${esc(unit)}</span>`
-      ).join(" ")}</div>`;
+      ).join(" ")}${heavy[exName] ? ` <span class="badge badge-gold" title="Heaviest set">🏋️ ${heavy[exName].weight} kg × ${heavy[exName].amount}</span>` : ''}</div>`;
     }).join("") :
     `<div class="empty">Log workouts to unlock records.</div>`;
 }

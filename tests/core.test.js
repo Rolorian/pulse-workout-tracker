@@ -111,6 +111,23 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('crafted fields are cleaned on load (bad date set aside, ids numeric)', xss.n === 2 && xss.idsNumeric && xss.unit === 'reps' && xss.cu === 'reps' && xss.ci === '⭐', xss);
   await page.evaluate(() => { localStorage.setItem('pulse-customs-v1', '[]'); });
 
+  // --- PRs: a heavier set with fewer reps counts; old PRs are never taken away
+  const pr = await page.evaluate(() => {
+    const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return dateKey(x); };
+    workouts = [
+      { id: 1, exercise: 'Bench press', amount: 10, sets: 3, unit: 'reps', weight: 20, date: d(5), time: '10:00' },
+      { id: 2, exercise: 'Bench press', amount: 6, sets: 3, unit: 'reps', weight: 80, date: d(4), time: '10:00' },
+      { id: 3, exercise: 'Bench press', amount: 6, sets: 3, unit: 'reps', weight: 70, date: d(3), time: '10:00' },
+      { id: 4, exercise: 'Bench press', amount: 12, sets: 1, unit: 'reps', weight: 10, date: d(2), time: '10:00' },
+      { id: 5, exercise: 'Squats', amount: 20, sets: 1, unit: 'reps', date: d(2), time: '10:00' },
+      { id: 6, exercise: 'Squats', amount: 15, sets: 1, unit: 'reps', date: d(1), time: '10:00' }];
+    recomputePRs(); const flags = workouts.map((w) => w.isPR);
+    openAdd(); selectEx('Bench press', 'reps'); document.getElementById('amount').value = '5'; document.getElementById('weight').value = '100'; saveWorkout();
+    const last = workouts[workouts.length - 1]; const toast = document.getElementById('toastMsg').textContent;
+    return { flags, last: last.isPR, toast };
+  });
+  ok('weighted PRs: best amount or best estimated 1RM', JSON.stringify(pr.flags) === JSON.stringify([true, true, false, true, true, false]) && pr.last === true, pr);
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }
