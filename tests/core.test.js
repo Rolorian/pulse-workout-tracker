@@ -128,6 +128,16 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   });
   ok('weighted PRs: best amount or best estimated 1RM', JSON.stringify(pr.flags) === JSON.stringify([true, true, false, true, true, false]) && pr.last === true, pr);
 
+  // --- editing an entry keeps its own category unless the exercise changes
+  const cat = await page.evaluate(() => {
+    saveCustoms([{ icon: '⭐', name: 'Sled push', unit: 'reps', cat: 'legs' }]);
+    workouts = [{ id: 1, exercise: 'Sled push', amount: 10, sets: 1, unit: 'reps', date: todayKey(), time: '10:00', category: 'cardio' }];
+    editWorkout(1); document.getElementById('amount').value = '12'; saveWorkout(); const kept = workouts[0].category;
+    editWorkout(1); selectEx('Squats', 'reps'); saveWorkout(); const moved = workouts[0].category;
+    saveCustoms([]); return { kept, moved, amt: workouts[0].amount };
+  });
+  ok('editing keeps an entry\'s category; switching exercise drops it', cat.kept === 'cardio' && cat.moved === null && cat.amt === 12, cat);
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }
@@ -146,7 +156,8 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('History shows 30 days with a Show older button, then more', big.r1 === 30 && big.more && big.r2 === 90, big);
   ok('History search still searches everything and resets paging', big.r3 > 0 && big.onlyPlank && big.r4 === 30, big);
   ok('achievement count matches the unlocked cards', big.unl === big.shown && big.label === big.unl + '/' + big.all, big);
-  ok('render() on 6,000 logs is under 200 ms', big.ms < 200, big.ms);
+  const budget = Number(process.env.PULSE_PERF_BUDGET_MS) || 200;
+  ok('render() on 6,000 logs is under ' + budget + ' ms', big.ms < budget, big.ms);
 
   // --- timers. Time is moved by shifting Date.now (the timers are deadline based); ticks are run by hand.
   await page.evaluate(() => { const real = Date.now.bind(Date); window.__off = 0; Date.now = () => real() + window.__off; G.nav && G.nav('goals'); });

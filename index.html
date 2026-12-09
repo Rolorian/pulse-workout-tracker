@@ -1821,8 +1821,10 @@ function saveWorkout() {
   if (editingId !== null) {
     const w = workouts.find(x => x.id === editingId);
     if (w) {
+      // a category set on this entry earlier (e.g. by re-categorising a custom) survives an edit that keeps the exercise
+      const keepCat = name === w.exercise && !assignedCategory ? (w.category || null) : assignedCategory;
       w.exercise = name; w.amount = a; w.sets = sets; w.unit = unit; w.date = date; w.time = time;
-      w.notes = notes; w.feeling = feeling; w.weight = weight; w.category = assignedCategory;
+      w.notes = notes; w.feeling = feeling; w.weight = weight; w.category = keepCat;
     }
     editingId = null;
     closeModal();
