@@ -30,5 +30,19 @@
   }
   let t = null; const later = () => { clearTimeout(t); t = setTimeout(() => { try { pass(); } catch (e) { /* */ } }, 150); };
   window.addEventListener('load', () => { later(); const G = window.G; if (G && G.on) G.on('render', later); document.addEventListener('click', later, true); });
-  (window.G = window.G || {}).a11y = { pass };
+  // Escape closes the top-most sheet or dialog, the way its own ✕ would (a sheet without a ✕ stays put).
+  let opener = null; // the control that opened a dialog, so focus can go back to it
+  document.addEventListener('focusin', (e) => { if (!e.target.closest || !e.target.closest('.modal, #gSheet')) opener = e.target; });
+  function escape(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const sheet = document.getElementById('gSheet');
+    if (sheet) { const x = sheet.querySelector('.gclose'); if (x) { x.click(); e.preventDefault(); } return; }
+    const open = [...document.querySelectorAll('.modal.open')].pop(); if (!open) return;
+    const x = open.querySelector('.close') || open.querySelector('[onclick*="close"]');
+    if (x) x.click(); else open.classList.remove('open');
+    e.preventDefault();
+    if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
+  }
+  document.addEventListener('keydown', escape);
+  (window.G = window.G || {}).a11y = { pass, escape };
 })();

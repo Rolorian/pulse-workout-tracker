@@ -151,6 +151,18 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('totals count every set (3 × 30 = 90 reps, 2 × 2.5 km = 5 km)', tot.reps === 90 && tot.today === '90' && tot.km === '5 km', tot);
   ok('Daily Minimum: 3 × 30 press-ups is 90/100, 2 × 90 s plank is 3/5 min, 2 × 2.5 km jog done', tot.rows.some((r) => /Press.*90%/.test(r)) && tot.rows.some((r) => /Plank.*60%/.test(r)) && tot.rows.some((r) => /Jogging.*✅/.test(r)), tot.rows);
 
+  // --- keyboard: Escape closes the log sheet, settings and game sheets
+  await page.evaluate(() => { G.nav('today'); openAdd(); });
+  await page.keyboard.press('Escape');
+  const esc1 = await page.evaluate(() => document.getElementById('modal').classList.contains('open'));
+  await page.evaluate(() => showSettings()); await page.keyboard.press('Escape');
+  const esc2 = await page.evaluate(() => document.getElementById('settingsModal').classList.contains('open'));
+  await page.evaluate(() => G.sheet('<p>hello</p>')); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  const esc3 = await page.evaluate(() => !!document.getElementById('gSheet'));
+  await page.evaluate(() => G.sheet('<p>locked</p>', { noClose: true, lock: true })); await page.keyboard.press('Escape');
+  const esc4 = await page.evaluate(() => { const on = !!document.getElementById('gSheet'); G.closeSheet(true); return on; });
+  ok('Escape closes the log sheet, settings and game sheets (not locked ones)', !esc1 && !esc2 && !esc3 && esc4, { esc1, esc2, esc3, esc4 });
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }
