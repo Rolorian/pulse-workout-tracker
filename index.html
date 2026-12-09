@@ -3841,7 +3841,7 @@ function renderRoutines() {
     <div class="routine-item">
       <div class="rmain">
         <div class="rname">${esc(r.name)}</div>
-        <div class="rdesc">${r.items.map(it => `${esc(it.exercise)} ${it.amount}${it.unit === 'reps' ? '' : ' ' + it.unit}`).join(' · ')}</div>
+        <div class="rdesc">${r.items.map(it => `${esc(it.exercise)} ${(it.sets || 1) > 1 ? it.sets + '×' : ''}${it.amount}${it.unit === 'reps' ? '' : ' ' + esc(it.unit)}`).join(' · ')}</div>
       </div>
       <button class="rlog" onclick="logRoutine(${i})">Log</button>
       <button class="rdel" onclick="deleteRoutine(${i})">×</button>
@@ -3857,7 +3857,7 @@ function saveTodayAsRoutine() {
   const routines = getRoutines();
   routines.push({
     name: name.trim(),
-    items: td.map(w => ({ exercise: w.exercise, amount: w.amount, unit: w.unit, weight: w.weight || null, category: w.category || null }))
+    items: td.map(w => ({ exercise: w.exercise, amount: w.amount, sets: w.sets || 1, unit: w.unit, weight: w.weight || null, category: w.category || null }))
   });
   saveRoutines(routines);
   render();
@@ -3877,7 +3877,7 @@ function logRoutine(i) {
   r.items.forEach((it, idx) => {
     workouts.push({
       id: newWorkoutId(),
-      exercise: it.exercise, amount: it.amount, unit: it.unit,
+      exercise: it.exercise, amount: it.amount, sets: Math.max(1, Math.round(Number(it.sets) || 1)), unit: it.unit, // routines saved before sets were kept log one set, as they always did
       date, time, isPR: false, feeling: '😊', notes: '',
       weight: it.weight || null, category: it.category || null
     });

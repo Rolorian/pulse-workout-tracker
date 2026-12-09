@@ -176,6 +176,19 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   });
   ok('edit sheet can delete an older workout, and Undo brings it back', del.hiddenOnNew && del.shown && del.gone && del.back && del.stored === 2, del);
 
+  // --- routines keep sets and weight; old routines without sets still log one set
+  const rt = await page.evaluate(() => {
+    const realPrompt = window.prompt, realConfirm = window.confirm; window.prompt = () => 'Push day'; window.confirm = () => true;
+    localStorage.setItem('pulse-routines-v1', JSON.stringify([{ name: 'Old', items: [{ exercise: 'Squats', amount: 20, unit: 'reps' }] }]));
+    workouts = [{ id: 21, exercise: 'Bench press', amount: 8, sets: 4, unit: 'reps', weight: 60, date: todayKey(), time: '10:00' }]; persist();
+    saveTodayAsRoutine(); const saved = getRoutines().find((r) => r.name === 'Push day');
+    workouts = []; persist(); logRoutine(getRoutines().findIndex((r) => r.name === 'Push day')); logRoutine(0);
+    window.prompt = realPrompt; window.confirm = realConfirm; localStorage.setItem('pulse-routines-v1', '[]');
+    const bp = workouts.find((w) => w.exercise === 'Bench press'), sq = workouts.find((w) => w.exercise === 'Squats');
+    return { savedSets: saved && saved.items[0].sets, bp: bp && [bp.sets, bp.weight], sq: sq && sq.sets };
+  });
+  ok('routines keep sets and weight when saved and re-logged', rt.savedSets === 4 && rt.bp && rt.bp[0] === 4 && rt.bp[1] === 60 && rt.sq === 1, rt);
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }
