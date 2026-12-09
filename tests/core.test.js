@@ -25,13 +25,16 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   const cust = await page.evaluate(() => {
     localStorage.setItem('pulse-customs-v1', '[]'); const before = exMeta('Kettlebell swings');
     addCustom('Kettlebell swings', 'reps', 'legs'); const after = exMeta('Kettlebell swings');
-    const viaOther = (localStorage.setItem('pulse-customs-v1', JSON.stringify([{ icon: '⭐', name: 'Farmer carry', unit: 'seconds', cat: 'arms' }])), exMeta('Farmer carry'));
-    localStorage.setItem('pulse-customs-v1', '{"not":"a list"}'); const bad = getCustoms();
+    const viaOther = (saveCustoms([{ icon: '⭐', name: 'Farmer carry', unit: 'seconds', cat: 'arms' }]), exMeta('Farmer carry'));
+    saveCustoms({ not: 'a list' }); const bad = getCustoms();
     const copy = getCustoms(); copy.push({ name: 'Ghost' }); const ghost = exMeta('Ghost');
-    localStorage.setItem('pulse-customs-v1', '[]');
+    saveCustoms([]);
     return { before, after: after && after.cat, other: viaOther && viaOther.unit, bad: Array.isArray(bad) && bad.length === 0, ghost, core: exMeta('Squats').cat };
   });
-  ok('custom exercise lookups stay correct when the save changes', cust.before === null && cust.after === 'legs' && cust.other === 'seconds' && cust.bad && cust.ghost === null && cust.core === 'legs', cust);
+  // a write by anything else is picked up from the next task on
+  await page.evaluate(() => { localStorage.setItem('pulse-customs-v1', JSON.stringify([{ icon: '⭐', name: 'Sled push', unit: 'reps', cat: 'legs' }])); });
+  cust.nextTask = await page.evaluate(() => { const m = exMeta('Sled push'); saveCustoms([]); return m && m.cat; });
+  ok('custom exercise lookups stay correct when the save changes', cust.nextTask === 'legs' && cust.before === null && cust.after === 'legs' && cust.other === 'seconds' && cust.bad && cust.ghost === null && cust.core === 'legs', cust);
 
   // --- save compatibility: odd saves load without crashing, nothing is silently lost
   await page.evaluate(() => { localStorage.setItem('pulse-workouts-v2', JSON.stringify([

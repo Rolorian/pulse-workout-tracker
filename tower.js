@@ -8,7 +8,8 @@
   T.goals = T.goals || []; T.patched = T.patched || []; T.mortar = T.mortar == null ? 1 : T.mortar;
   const save = () => localStorage.setItem(TKEY, JSON.stringify(T));
   const DAY = 86400000;
-  const weekOf = (k) => { const [y, m, d] = k.split('-').map(Number); const x = new Date(y, m - 1, d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return dateKey(x); };
+  const weekMemo = new Map(); // day -> its Monday; days repeat a lot across a long history
+  const weekOf = (k) => { const hit = weekMemo.get(k); if (hit) return hit; const [y, m, d] = k.split('-').map(Number); const x = new Date(y, m - 1, d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); const wk = dateKey(x); if (weekMemo.size > 5000) weekMemo.clear(); weekMemo.set(k, wk); return wk; };
   const addW = (k, n) => { const [y, m, d] = k.split('-').map(Number); const x = new Date(y, m - 1, d); x.setDate(x.getDate() + 7 * n); return dateKey(x); };
   const curWeek = () => weekOf(dateKey(new Date()));
   const CAT_COL = { legs: '#5aa8ff', chest: '#ff6b7a', core: '#f5c542', cardio: '#49e39a', arms: '#ff9f43', back: '#b48cff', custom: '#c9d3dd' };
@@ -80,9 +81,10 @@
   function buyMortar() { if (!G.canPay('gems', 10)) { showToast('Not enough 💎'); return; } G.pay('gems', 10); T.mortar++; save(); G.sfx && G.sfx('coin'); render(); }
 
   // ---------------- drawing ----------------
-  function draw(cv, t) {
+  // c is the tower state worked out once per render(): compute() walks the whole history, far too slow for every frame
+  function draw(cv, t, c) {
     const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height; const dpr = cv.clientWidth ? W / cv.clientWidth : 2; // clientWidth is 0 inside a closed fold: W/0 would be Infinity
-    const c = compute(); const hr = new Date().getHours(); const night = hr < 7 || hr >= 19;
+    const hr = new Date().getHours(); const night = hr < 7 || hr >= 19;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
     if (night) { sky.addColorStop(0, '#060a1c'); sky.addColorStop(1, '#16203a'); } else { sky.addColorStop(0, '#3d7bd1'); sky.addColorStop(1, '#a9d4f5'); }
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
@@ -147,7 +149,7 @@
     const cv = el.querySelector('#towerCv');
     const dpr = Math.min(window.devicePixelRatio || 1, 2); cv.width = cv.clientWidth * dpr || 600; cv.height = 240 * dpr;
     cancelAnimationFrame(raf);
-    const loop = (t) => { if (!document.body.contains(cv)) return; if (cv.clientWidth && document.getElementById('today').classList.contains('active')) draw(cv, t); /* skip while folded away */ raf = requestAnimationFrame(loop); };
+    const loop = (t) => { if (!document.body.contains(cv)) return; if (cv.clientWidth && document.getElementById('today').classList.contains('active')) draw(cv, t, c); /* skip while folded away */ raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
   }
   G.renderTower = render;

@@ -854,7 +854,10 @@ const CORE_SKILL_COUNT = EXERCISES.length;
 const CUSTOM_KEY = "pulse-customs-v1";
 // Parsed once per change of the stored text: exMeta()/icon() call this thousands of times per render.
 let _customsRaw = null, _customsVal = [], _metaMap = null; // _metaMap: name -> metadata, see exMeta()
+let _customsChecked = false; // checked once per task: a render asks thousands of times, and reading storage isn't free
 function syncCustoms() {
+  if (_customsChecked) return;
+  _customsChecked = true; queueMicrotask(() => { _customsChecked = false; });
   const raw = localStorage.getItem(CUSTOM_KEY) || "[]";
   if (raw !== _customsRaw) {
     let v; try { v = JSON.parse(raw); } catch (e) { v = []; }
@@ -864,7 +867,7 @@ function syncCustoms() {
 }
 // Callers may edit what they get back before saving it, so they get copies, never the cache itself.
 function getCustoms() { syncCustoms(); return _customsVal.map(c => Object.assign({}, c)); }
-function saveCustoms(arr) { localStorage.setItem(CUSTOM_KEY, JSON.stringify(arr)); }
+function saveCustoms(arr) { localStorage.setItem(CUSTOM_KEY, JSON.stringify(arr)); _customsChecked = false; }
 function addCustom(name, unit, cat) {
   const customs = getCustoms();
   if (!customs.some(c => c.name.toLowerCase() === name.toLowerCase())) {

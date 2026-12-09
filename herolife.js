@@ -28,12 +28,21 @@
     { name: 'Mythic', icon: '🌟', at: 300, look: 'Glowing eyes and orbiting runes' }
   ];
   G.HERO_STAGES = STAGES;
+  // Called by the hero drawing every animation frame: remember the answer briefly instead of
+  // re-counting every logged day 60 times a second (the list, its length and a 2 s expiry key it).
+  let growthMemo = null;
   G.heroGrowth = function () {
-    const days = new Set(workouts.map((w) => w.date)).size;
+    const now = Date.now();
+    if (growthMemo && growthMemo.list === workouts && growthMemo.n === workouts.length && now - growthMemo.at < 2000) return growthMemo.val;
+    const val = growthOf(new Set(workouts.map((w) => w.date)).size);
+    growthMemo = { list: workouts, n: workouts.length, at: now, val };
+    return val;
+  };
+  function growthOf(days) {
     let s = 0; STAGES.forEach((st, i) => { if (days >= st.at) s = i; });
     const next = STAGES[s + 1];
     return { stage: s, name: STAGES[s].name, icon: STAGES[s].icon, days, next: next || null, pct: next ? (days - STAGES[s].at) / (next.at - STAGES[s].at) : 1 };
-  };
+  }
 
   // =====================================================================
   // MOOD
