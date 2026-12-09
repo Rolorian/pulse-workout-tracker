@@ -87,6 +87,30 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('+1 More copies sets and weight and adds one', form.relog.ex === 'Bench press' && form.relog.amt === '9' && form.relog.sets === '4' && form.relog.kg === '60', form.relog);
   ok('a custom exercise with no name is flagged', form.noName);
 
+  // --- a shared or crafted save can't inject markup or script anywhere
+  await page.evaluate(() => {
+    const X = '<img src=x onerror="window.__pwned=1">';
+    const d = dateKey(new Date());
+    localStorage.setItem('pulse-workouts-v2', JSON.stringify([
+      { id: 1, exercise: 'Squats' + X, amount: 10, sets: 2, unit: 'reps', date: d, time: '10:00', notes: X, feeling: X },
+      { id: '2);window.__pwned=2;//', exercise: 'Press-ups', amount: 10, unit: 'reps' + X, date: d, time: X },
+      { id: 3, exercise: 'Lunges', amount: 5, unit: 'reps', date: d + X }]));
+    localStorage.setItem('pulse-customs-v1', JSON.stringify([{ name: 'Evil' + X, unit: "reps');window.__pwned=3;('", cat: 'legs', icon: X }]));
+  });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(600);
+  const xss = await page.evaluate(async () => {
+    const tabs = [['today'], ['stats', 'progress'], ['stats', 'history'], ['hero', 'hero'], ['goals']];
+    for (const t of tabs) { G.nav(t[0], t[1]); render(); await new Promise((r) => setTimeout(r, 150)); }
+    openAdd(); renderExercises(); document.getElementById('exSearch').value = 'evil'; renderExercises(); closeModal();
+    await new Promise((r) => setTimeout(r, 300));
+    const ids = workouts.map((w) => w.id);
+    return { pwned: window.__pwned || 0, imgs: document.querySelectorAll('img[src="x"]').length, n: workouts.length, idsNumeric: ids.every((i) => typeof i === 'number' && isFinite(i)),
+      unit: workouts.find((w) => w.exercise === 'Press-ups').unit, cu: getCustoms()[0].unit, ci: getCustoms()[0].icon };
+  });
+  ok('crafted names, units, ids and icons never run or inject markup', xss.pwned === 0 && xss.imgs === 0, xss);
+  ok('crafted fields are cleaned on load (bad date set aside, ids numeric)', xss.n === 2 && xss.idsNumeric && xss.unit === 'reps' && xss.cu === 'reps' && xss.ci === '⭐', xss);
+  await page.evaluate(() => { localStorage.setItem('pulse-customs-v1', '[]'); });
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }

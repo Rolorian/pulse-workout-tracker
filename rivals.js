@@ -63,7 +63,10 @@
   function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
   function weekRange(startKey) { const [y, m, dd] = startKey.split('-').map(Number); const s = new Date(y, m - 1, dd); return { s, e: addDays(s, 6), sk: startKey, ek: dateKey(addDays(s, 6)) }; }
 
-  function userWeekXP(startKey) { const r = weekRange(startKey); return Math.round(workouts.filter((w) => w.date >= r.sk && w.date <= r.ek).reduce((a, w) => a + xpForWorkout(w), 0)); }
+  // asked 4x per rival per render: remember answers until the current task ends (workouts can't change mid-task)
+  let wxMemo = null;
+  function userWeekXP(startKey) { if (!wxMemo) { wxMemo = new Map(); queueMicrotask(() => { wxMemo = null; }); } const key = startKey + '|' + workouts.length; if (wxMemo.has(key)) return wxMemo.get(key); const v = userWeekXPRaw(startKey); wxMemo.set(key, v); return v; }
+  function userWeekXPRaw(startKey) { const r = weekRange(startKey); return Math.round(workouts.filter((w) => w.date >= r.sk && w.date <= r.ek).reduce((a, w) => a + xpForWorkout(w), 0)); }
   function refXP(startKey) {
     // average of your previous 4 weeks (ignoring empty weeks), floored so new users still get a race
     const r = weekRange(startKey); const vals = [];

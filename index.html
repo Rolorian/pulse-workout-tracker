@@ -861,9 +861,23 @@ function syncCustoms() {
   const raw = localStorage.getItem(CUSTOM_KEY) || "[]";
   if (raw !== _customsRaw) {
     let v; try { v = JSON.parse(raw); } catch (e) { v = []; }
-    _customsVal = Array.isArray(v) ? v.filter(c => c && typeof c.name === 'string') : [];
+    _customsVal = Array.isArray(v) ? v.filter(c => c && typeof c.name === 'string').map(safeCustom) : [];
     _customsRaw = raw; _metaMap = null;
   }
+}
+// Saved customs come back from backups too, so the fields that go into markup and inline handlers are checked.
+const UNIT_OK = /^(reps|minutes|seconds|km)$/;
+const MARKUP = /[<>&"'`\\]/;
+// Exercise names reach dozens of templates across the modules. Characters that could open a tag or leave an
+// attribute are swapped for look-alikes, the same way everywhere, so a name still matches its own history.
+function cleanName(n) { return String(n).replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '″').trim(); }
+function safeCustom(c) {
+  return Object.assign({}, c, {
+    name: cleanName(c.name),
+    unit: UNIT_OK.test(c.unit) ? c.unit : 'reps',
+    cat: /^[a-z]{1,20}$/.test(c.cat) ? c.cat : 'custom',
+    icon: typeof c.icon === 'string' && c.icon.length <= 8 && !MARKUP.test(c.icon) ? c.icon : '⭐'
+  });
 }
 // Callers may edit what they get back before saving it, so they get copies, never the cache itself.
 function getCustoms() { syncCustoms(); return _customsVal.map(c => Object.assign({}, c)); }
@@ -917,14 +931,20 @@ function normalizeWorkout(it) {
   if (!it || typeof it !== 'object' || Array.isArray(it)) return null;
   const amount = Number(it.amount);
   if (it.exercise == null || String(it.exercise).trim() === '' || !it.date || !isFinite(amount)) return null;
+  const date = String(it.date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const w = Object.assign({}, it);
-  w.exercise = String(it.exercise);
+  w.exercise = cleanName(it.exercise);
   w.amount = amount;
-  w.unit = it.unit ? String(it.unit) : 'reps';
-  w.date = String(it.date);
+  // these fields are written into markup and inline handlers, so anything odd is replaced (a shared backup could carry markup)
+  w.unit = /^[a-z]{1,12}$/i.test(it.unit) ? String(it.unit) : 'reps';
+  w.date = date;
+  if (it.id != null && !isFinite(Number(it.id))) w.id = Date.now() + Math.floor(Math.random() * 1e6);
+  else if (it.id != null) w.id = Number(it.id);
+  if (w.feeling != null && (typeof w.feeling !== 'string' || w.feeling.length > 8 || MARKUP.test(w.feeling))) w.feeling = '';
   w.sets = Math.max(1, Math.round(Number(it.sets) || 1));
   if (it.weight != null && it.weight !== '') { const kg = Number(it.weight); w.weight = isFinite(kg) && kg > 0 ? kg : null; }
-  if (w.time != null) w.time = String(w.time);
+  if (w.time != null) w.time = /^\d{1,2}:\d{2}(:\d{2})?$/.test(String(w.time)) ? String(w.time) : '';
   return w;
 }
 
@@ -1761,7 +1781,7 @@ function saveWorkout() {
   let assignedCategory = null;
   
   if (selected === "Custom") {
-    let customVal = document.getElementById("customNameInput").value.trim();
+    let customVal = cleanName(document.getElementById("customNameInput").value);
     if (!customVal) { flagField("customNameInput", "Give your exercise a name first."); return; }
     name = customVal;
     assignedCategory = document.getElementById("categoryAssign").value;
@@ -2012,7 +2032,7 @@ function showLevelUpPopup(type, level, name) {
     ">
       <div style="font-size:56px;margin-bottom:8px">${icon}</div>
       <div style="font-size:20px;font-weight:800;color:var(--gold)">${title}</div>
-      <div style="font-size:22px;font-weight:900;color:var(--text);margin-top:8px">${displayName}</div>
+      <div style="font-size:22px;font-weight:900;color:var(--text);margin-top:8px">${esc(displayName)}</div>
       ${subText ? `<div style="font-size:14px;color:var(--muted);margin-top:4px">${subText}</div>` : ''}
       <button onclick="this.closest('div[style]').parentElement.remove()" style="
         margin-top:16px;
@@ -2670,7 +2690,7 @@ function renderFrequencyTracker() {
     <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Most frequent:</div>
     ${top.map(([ex, count], i) => `
       <div class="historyRow" style="padding:4px 0;border-bottom:1px solid var(--line)">
-        <span style="font-weight:600">${icon(ex)} ${ex}</span>
+        <span style="font-weight:600">${icon(ex)} ${esc(ex)}</span>
         <span style="float:right;color:var(--green);font-weight:700">${count}x</span>
       </div>
     `).join('')}
@@ -2678,7 +2698,7 @@ function renderFrequencyTracker() {
       <div style="margin-top:8px;padding:8px;background:rgba(255,107,122,.1);border-radius:10px;border:1px solid var(--red)">
         <div style="font-size:11px;color:var(--red);font-weight:700">⚠️ Neglected Exercises (30+ days)</div>
         <div style="font-size:12px;color:var(--text);margin-top:4px">
-          ${neglected.slice(0, 5).map(ex => `${icon(ex)} ${ex}`).join(' · ')}
+          ${neglected.slice(0, 5).map(ex => `${icon(ex)} ${esc(ex)}`).join(' · ')}
           ${neglected.length > 5 ? ` · +${neglected.length - 5} more` : ''}
         </div>
       </div>
@@ -2784,7 +2804,7 @@ function renderWeeklyWrap() {
       <div class="stat-row"><span class="label">🏅 PRs Set</span><span class="value">${prs}</span></div>
       <div class="stat-row"><span class="label">🔥 Current Streak</span><span class="value">${streak} days</span></div>
       <div class="stat-row"><span class="label">🏆 Best Day</span><span class="value">${bestDay ? fmtDate(bestDay) : 'N/A'}</span></div>
-      <div class="stat-row"><span class="label">⭐ Favorite Exercise</span><span class="value">${favorite ? `${icon(favorite[0])} ${favorite[0]} (${favorite[1]}x)` : 'N/A'}</span></div>
+      <div class="stat-row"><span class="label">⭐ Favorite Exercise</span><span class="value">${favorite ? `${icon(favorite[0])} ${esc(favorite[0])} (${favorite[1]}x)` : 'N/A'}</span></div>
       <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);text-align:center">
         ${totalWorkouts >= 5 ? '💪 Crushing it! Keep the momentum going!' : 
           totalWorkouts >= 3 ? '🔥 Consistency is key! Keep going!' : 
@@ -3008,8 +3028,8 @@ function renderPRs() {
   document.getElementById("prList").innerHTML = uniqueExs.length ?
     uniqueExs.map(exName => {
       let entries = Object.entries(prMap[exName]);
-      return `<div class="historyRow">🏆 <b>${exName}</b>: ${entries.map(([unit, amount]) =>
-        `<span class="badge badge-gold">${amount} ${unit}</span>`
+      return `<div class="historyRow">🏆 <b>${esc(exName)}</b>: ${entries.map(([unit, amount]) =>
+        `<span class="badge badge-gold">${amount} ${esc(unit)}</span>`
       ).join(" ")}</div>`;
     }).join("") :
     `<div class="empty">Log workouts to unlock records.</div>`;
@@ -3030,7 +3050,7 @@ function renderBreakdown() {
     uniqueExs.map(exName => {
       let b = breakdown[exName];
       let displayTotal = b.unit === "km" || b.unit === "minutes" ? b.total.toFixed(1) : b.total;
-      return `<div class="historyRow">${icon(exName)} <b>${exName}</b> — Total: <b>${displayTotal} ${b.unit}</b> (${b.count} logs)</div>`;
+      return `<div class="historyRow">${icon(exName)} <b>${esc(exName)}</b> — Total: <b>${displayTotal} ${esc(b.unit)}</b> (${b.count} logs)</div>`;
     }).join("") :
     `<div class="empty">No stats available yet.</div>`;
 }
@@ -3507,7 +3527,7 @@ function updateBattleUI() {
   document.getElementById('monsterHPText').textContent = `${Math.max(0, m.hp)}/${m.maxHP} HP`;
   document.getElementById('monsterDmgText').textContent = `${currentBattle.totalDmg} damage dealt`;
   document.getElementById('battleLog').innerHTML = currentBattle.log.slice(-5).map(l =>
-    `<div style="font-size:11px;color:var(--muted);padding:2px 0">${l}</div>`
+    `<div style="font-size:11px;color:var(--muted);padding:2px 0">${esc(l)}</div>`
   ).join('');
 }
 
@@ -4032,7 +4052,7 @@ function renderManageCustoms() {
 function renameCustomUI(name) {
   const nn = prompt('Rename “' + name + '” to:', name);
   if (!nn || !nn.trim()) return;
-  const newName = nn.trim();
+  const newName = cleanName(nn);
   const customs = getCustoms();
   const c = customs.find(x => x.name === name);
   if (!c) return;
