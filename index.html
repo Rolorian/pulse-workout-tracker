@@ -1177,6 +1177,8 @@ function iosHaptic(type) {
 }
 function haptic(type = 'light') {
   if (!settings.haptics) return;
+  // Before the first tap browsers refuse vibration (and log an error each time), so skip until then.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   if (!navigator.vibrate) { iosHaptic(type); return; }
   const patterns = {
     light: 12,
