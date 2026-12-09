@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const URL = process.env.PULSE_URL || 'http://localhost:8782';
 (async () => {
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 430, height: 932 } }); const page = await ctx.newPage();
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, timezoneId: process.env.PULSE_TZ || undefined }); const page = await ctx.newPage();
   const errs = [], net = [], fails = []; const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? ' · ' + JSON.stringify(extra) : '')); if (!cond) fails.push(name); };
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/vibrate|favicon/i.test(m.text())) errs.push(m.text()); });
   page.on('request', (r) => { if (!r.url().startsWith(URL)) net.push(r.url()); }); page.on('dialog', (d) => d.accept());
@@ -152,7 +152,7 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('Daily Minimum: 3 × 30 press-ups is 90/100, 2 × 90 s plank is 3/5 min, 2 × 2.5 km jog done', tot.rows.some((r) => /Press.*90%/.test(r)) && tot.rows.some((r) => /Plank.*60%/.test(r)) && tot.rows.some((r) => /Jogging.*✅/.test(r)), tot.rows);
 
   // --- keyboard: Escape closes the log sheet, settings and game sheets
-  await page.evaluate(() => { G.nav('today'); openAdd(); });
+  await page.evaluate(() => { G.nav('today'); G.closeSheet && G.closeSheet(true); openAdd(); }); // no game popup sheet on top
   await page.keyboard.press('Escape');
   const esc1 = await page.evaluate(() => document.getElementById('modal').classList.contains('open'));
   await page.evaluate(() => showSettings()); await page.keyboard.press('Escape');
@@ -215,22 +215,28 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
 
   // --- weeks run Monday to Sunday; on a Sunday evening this week's cards still show this week
   const sun = await ctx.newPage(); sun.on('pageerror', (e) => errs.push('sunday: ' + e.message));
-  await sun.clock.setFixedTime(new Date(2026, 11, 13, 19, 30)); // Sunday 13 Dec 2026, 19:30 local
   await sun.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
   await sun.goto(URL + '/index.html', { waitUntil: 'networkidle' });
+  // Sunday 13 Dec 2026, 19:30 in the browser's own time zone (built there, not in Node's zone)
+  await sun.clock.setFixedTime(await sun.evaluate(() => new Date(2026, 11, 13, 19, 30).getTime()));
+  await sun.reload({ waitUntil: 'networkidle' });
   const wk = await sun.evaluate(() => {
     workouts = [
       { id: 1, exercise: 'Squats', amount: 10, sets: 1, unit: 'reps', date: '2026-12-07', time: '08:00' }, // Monday
       { id: 2, exercise: 'Jogging', amount: 2.6, sets: 1, unit: 'km', date: '2026-12-13', time: '07:00' }, // today (Sunday), early
       { id: 3, exercise: 'Jogging', amount: 7.5, sets: 1, unit: 'km', date: '2026-12-13', time: '09:00' },
       { id: 4, exercise: 'Squats', amount: 99, sets: 1, unit: 'reps', date: '2026-12-06', time: '08:00' }]; // last Sunday: not this week
-    persist(); renderWeeklyWrap(); renderWeeklyChart();
+    workouts.push({ id: 5, exercise: 'Squats', amount: 5, sets: 1, unit: 'reps', date: '2026-12-01', time: '06:00' }, { id: 6, exercise: 'Squats', amount: 5, sets: 1, unit: 'reps', date: '2026-11-30', time: '23:00' });
+    persist(); renderWeeklyWrap(); renderWeeklyChart(); renderMonthlyInsights();
+    const month = document.querySelector('#monthlyInsights div[style*="font-size:18px"]').textContent; // December sessions: ids 1-5
+    workouts = workouts.filter((w) => w.id <= 4); persist(); renderWeeklyWrap(); renderWeeklyChart();
     const wrap = document.getElementById('weeklyWrap').textContent.replace(/\s+/g, ' ');
     const vals = [...document.querySelectorAll('#weeklyChart .chart-point .value')].map((v) => v.textContent);
-    return { wrap, vals, km: document.getElementById('todayDistance').textContent };
+    return { wrap, vals, km: document.getElementById('todayDistance').textContent, month };
   });
   ok('weekly chart on a Sunday shows this Monday–Sunday', wk.vals[0] === '10' && wk.vals[6] === '10.1', wk.vals);
   ok('weekly wrap includes Monday and today, not last Sunday, and rounds km', /Workouts\s*3\b/.test(wk.wrap) && /Total Reps\s*10\b/.test(wk.wrap) && /Total KM\s*10\.1\b/.test(wk.wrap) && wk.km === '10.1 km', wk);
+  ok('this month counts the 1st and not the 30th of last month, in any time zone', wk.month === '5', wk.month);
   await sun.close();
 
   ok('no console errors', errs.length === 0, errs.slice(0, 5)); ok('no outside requests', net.length === 0, net.slice(0, 5));

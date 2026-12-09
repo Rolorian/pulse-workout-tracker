@@ -2712,9 +2712,9 @@ function renderFrequencyTracker() {
   const now = new Date();
   const thirtyDaysAgo = new Date(now);
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const cutKey = dateKey(thirtyDaysAgo); // day keys, not new Date("yyyy-mm-dd"), which is UTC midnight
   workouts.forEach(w => {
-    const d = new Date(w.date);
-    if (d >= thirtyDaysAgo) last30.add(w.exercise);
+    if (w.date >= cutKey) last30.add(w.exercise);
   });
   const neglected = Object.keys(freq).filter(ex => !last30.has(ex));
   container.innerHTML = `
@@ -2854,11 +2854,10 @@ function renderSmartTags() {
     return;
   }
   const tags = [];
+  const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
+  const weekAgoKey = dateKey(weekAgo);
   const last7 = workouts.filter(w => {
-    const d = new Date(w.date);
-    const now = new Date();
-    const diff = (now - d) / (1000 * 60 * 60 * 24);
-    return diff <= 7;
+    return w.date >= weekAgoKey;
   });
   const tiredCount = last7.filter(w => w.feeling === '😤' || w.feeling === '😴').length;
   const soreCount = last7.filter(w => w.feeling === '🤕').length;
@@ -3093,10 +3092,8 @@ function renderMonthlyInsights() {
   const now = new Date();
   const month = now.getMonth();
   const year = now.getFullYear();
-  const monthly = workouts.filter(w => {
-    const d = new Date(w.date);
-    return d.getMonth() === month && d.getFullYear() === year;
-  });
+  const monthKey = dateKey(now).slice(0, 7); // "yyyy-mm": the 1st no longer slips into last month west of UTC
+  const monthly = workouts.filter(w => (w.date || '').slice(0, 7) === monthKey);
   const totalSessions = monthly.length;
   const totalReps = monthly.filter(w => w.unit === 'reps').reduce((s, w) => s + vol(w), 0);
   const totalMinutes = monthly.filter(w => w.unit === 'minutes').reduce((s, w) => s + vol(w), 0);
@@ -3135,8 +3132,10 @@ function renderAnniversary() {
     document.getElementById('anniversaryHighlight').innerHTML = '<div class="empty">Log workouts to see anniversaries!</div>';
     return;
   }
-  const first = workouts[0];
-  const firstDate = new Date(first.date);
+  // the earliest day, not the first entry in the list (back-dated logs and imports are appended at the end)
+  const firstKey = workouts.reduce((m, w) => (w.date && w.date < m ? w.date : m), workouts[0].date);
+  const first = workouts.find(w => w.date === firstKey) || workouts[0];
+  const firstDate = new Date(firstKey + 'T00:00:00');
   const now = new Date();
   const days = Math.floor((now - firstDate) / 86400000);
   const anniversaries = [30, 90, 180, 365];

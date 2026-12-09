@@ -13,11 +13,13 @@ if ! curl -s -o /dev/null "$PULSE_URL/index.html"; then
   for _ in $(seq 1 50); do curl -s -o /dev/null "$PULSE_URL/index.html" && break; sleep 0.1; done
 fi
 mkdir -p /tmp/shots/p1 /tmp/shots/p2
-names=("$@"); [ ${#names[@]} -eq 0 ] && names=(core foundation offline overhaul)
+# name or name:Time/Zone (runs that suite with the browser in another time zone)
+names=("$@"); [ ${#names[@]} -eq 0 ] && names=(core core:America/Los_Angeles foundation offline overhaul)
 failed=0
 for n in "${names[@]}"; do
   echo "== $n"
-  out="$(node "tests/$n.test.js" 2>&1)"; rc=$?
+  file="${n%%:*}"; tz=""; [ "$file" != "$n" ] && tz="${n#*:}"
+  out="$(PULSE_TZ="$tz" node "tests/$file.test.js" 2>&1)"; rc=$?
   printf '%s\n' "$out" | grep -v '^PASS'
   [ "$rc" -ne 0 ] && failed=$((failed + 1))
 done
