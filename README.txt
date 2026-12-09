@@ -9,13 +9,20 @@ Polished offline-first personal workout tracker (PWA).
 Open index.html in a modern browser. Data is stored in localStorage on that device/browser.
 
 FILES
-- index.html ............ the whole app (HTML + CSS + JS)
+- index.html ............ the core tracker (HTML + CSS + the main script: logging, timers,
+                          streaks, skills/levels, achievements, history, stats)
+- safestore.js .......... save safety, loaded first: guarded writes, damaged-save repair,
+                          daily safety copies, schema/migrations
+- *.js (root) ........... feature modules loaded after the core, each adding to the shared
+                          G object (loot, rivals, world, rpg/Realm, goals, nav, backup, ...)
+- game.css .............. styles for the game modules
+- vendor/ ............... small third-party libraries, vendored with their licences
+- assets/ ............... art, fonts and music
 - manifest.json ......... PWA manifest (now with icons)
 - sw.js ................. service worker (real offline caching)
-- icon-192.png .......... app icon
-- icon-512.png .......... app icon
-- icon-maskable-512.png . Android adaptive/maskable icon
-- apple-touch-icon.png .. iOS home-screen icon
+- icon-*.png, apple-touch-icon.png .. app icons
+- tests/ ................ Playwright test suites (not part of the app, never precached)
+- tools/ ................ art generators used during development
 
 Includes:
 - Today dashboard, workout + rest timers (with end-of-rest alarm)
@@ -43,6 +50,16 @@ fully offline after the first visit.
 
 Note: the service worker caches the app shell. After deploying an update,
 bump the CACHE version string at the top of sw.js so devices fetch the new files.
+
+DEVELOPMENT
+No build step and no package.json: the app is plain files, served as they are.
+- Run locally:   python3 -m http.server 8782   then open http://localhost:8782
+- Run the tests: tests/run.sh   (needs Node + Playwright with Chromium; see tests/README.md)
+- CI:            .github/workflows/tests.yml runs the same suites on every push and PR
+Rules of the road: keep plain JavaScript (no framework), keep it working offline,
+never change the meaning of an existing save key (add a migration in safestore.js
+instead), escape anything user-typed before it goes into HTML (esc()), and bump
+CACHE in sw.js with every release.
 
 LOOT / RIVALS / WORLD UPDATE
 - Economy: coins from every workout (daily cap), gems from bosses/quests/streaks/events, dust from salvaging
