@@ -480,7 +480,7 @@
     if (killed) onRoomCleared();
     save();
     // log the real workout (persist re-renders everything)
-    workouts.push({ id: Date.now(), exercise: room.ex, amount: reps, sets: 1, unit: 'reps', date: today(), time: new Date().toTimeString().slice(0, 5),
+    workouts.push({ id: newWorkoutId(), exercise: room.ex, amount: reps, sets: 1, unit: 'reps', date: today(), time: new Date().toTimeString().slice(0, 5),
       isPR: false, feeling: '💪', notes: `Dungeon: ${DUNGEONS[run.d].name} F${run.floor}`, weight: null, category: null });
     persist();
     const el = document.getElementById('dgMob');

@@ -33,6 +33,34 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   });
   ok('custom exercise lookups stay correct when the save changes', cust.before === null && cust.after === 'legs' && cust.other === 'seconds' && cust.bad && cust.ghost === null && cust.core === 'legs', cust);
 
+  // --- save compatibility: odd saves load without crashing, nothing is silently lost
+  await page.evaluate(() => { localStorage.setItem('pulse-workouts-v2', JSON.stringify([
+    { id: 1, exercise: 'Squats', amount: '15', sets: '3', unit: 'reps', date: '2026-01-02', time: '10:00', weight: '20', myField: 'kept' },
+    { id: 2, exercise: 'Press-ups', amount: 10, unit: 'reps', date: '2026-01-02' },
+    { id: 3, exercise: '', amount: 5, unit: 'reps', date: '2026-01-02' }, 'junk', null,
+    { id: 4, exercise: 'Plank', amount: 'lots', unit: 'minutes', date: '2026-01-03' }])); localStorage.removeItem('pulse-corrupt-workout-entries'); });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(600);
+  const odd = await page.evaluate(() => { const sq = workouts.find((w) => w.id === 1); return { n: workouts.length, amt: sq.amount, sets: sq.sets, kg: sq.weight, kept: sq.myField, pu: workouts.find((w) => w.id === 2).sets,
+    aside: JSON.parse(localStorage.getItem('pulse-corrupt-workout-entries') || '[]').length, stored: JSON.parse(localStorage.getItem('pulse-workouts-v2')).length, reps: document.getElementById('totalWorkoutsLabel').textContent }; });
+  ok('numbers saved as text load as numbers; unknown fields are kept', odd.n === 2 && odd.amt === 15 && odd.sets === 3 && odd.kg === 20 && odd.kept === 'kept' && odd.pu === 1, odd);
+  ok('unusable entries are set aside, not deleted', odd.aside === 4 && odd.stored === 2, odd);
+  await page.evaluate(() => { localStorage.setItem('pulse-workouts-v2', '{"oops":true}'); localStorage.removeItem('pulse-corrupt-pulse-workouts-v2'); });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(600);
+  const notList = await page.evaluate(() => ({ n: workouts.length, aside: localStorage.getItem('pulse-corrupt-pulse-workouts-v2') }));
+  ok('a save that is not a list boots empty and keeps the original aside', notList.n === 0 && notList.aside === '{"oops":true}', notList);
+  ok('no errors from odd saves', errs.length === 0, errs.slice(0, 3));
+
+  // --- an older workouts-only backup keeps sets and every other field on import
+  const imp = await page.evaluate(() => new Promise((res) => {
+    const data = [{ id: 7, exercise: 'Squats', amount: 12, sets: 4, unit: 'reps', date: '2026-02-01', time: '08:00', bonus: 1.5 }, { id: 7, exercise: 'Lunges', amount: 8, sets: 2, unit: 'reps', date: '2026-02-01' }];
+    const file = new File([JSON.stringify(data)], 'old.json', { type: 'application/json' });
+    const ev = { target: { files: [file], value: 'x' } }; importData(ev);
+    setTimeout(() => { const sq = workouts.find((w) => w.exercise === 'Squats'); const lu = workouts.find((w) => w.exercise === 'Lunges');
+      res({ n: workouts.length, sets: sq && sq.sets, bonus: sq && sq.bonus, lsets: lu && lu.sets, uniq: new Set(workouts.map((w) => w.id)).size }); }, 500);
+  }));
+  ok('legacy import keeps sets and extra fields, and ids stay unique', imp.n === 2 && imp.sets === 4 && imp.bonus === 1.5 && imp.lsets === 2 && imp.uniq === 2, imp);
+  ok('new workout ids never repeat', await page.evaluate(() => { const a = newWorkoutId(); workouts.push({ id: a, exercise: 'Squats', amount: 1, sets: 1, unit: 'reps', date: todayKey() }); const b = newWorkoutId(); workouts.pop(); return a !== b; }));
+
   // --- big history: paged History, achievements agree, render stays fast
   await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
     for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }

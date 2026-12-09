@@ -906,7 +906,55 @@ const PRESTIGE_KEY = "pulse-prestige-seen-v1";
 
 // Legacy EX shape kept for the quick-pick helpers that still use it
 const EX = EXERCISES.map(e => [e.icon, e.name, e.unit]).concat([["⭐", "Custom", "reps"]]);
-let workouts = JSON.parse(localStorage.getItem(KEY) || "[]");
+// Make one stored workout safe to use: numbers stored as text become numbers (otherwise totals turn into
+// "015"-style strings), sets are a whole number of at least 1, and fields the app doesn't know are kept.
+// Returns null for an entry that can't be placed in history (no exercise, date or amount).
+function normalizeWorkout(it) {
+  if (!it || typeof it !== 'object' || Array.isArray(it)) return null;
+  const amount = Number(it.amount);
+  if (it.exercise == null || String(it.exercise).trim() === '' || !it.date || !isFinite(amount)) return null;
+  const w = Object.assign({}, it);
+  w.exercise = String(it.exercise);
+  w.amount = amount;
+  w.unit = it.unit ? String(it.unit) : 'reps';
+  w.date = String(it.date);
+  w.sets = Math.max(1, Math.round(Number(it.sets) || 1));
+  if (it.weight != null && it.weight !== '') { const kg = Number(it.weight); w.weight = isFinite(kg) && kg > 0 ? kg : null; }
+  if (w.time != null) w.time = String(w.time);
+  return w;
+}
+
+// Load the workout list without ever crashing the app or silently losing an entry:
+// anything unusable is set aside under pulse-corrupt-pulse-workouts-v2 (the save-safety layer's convention).
+function loadWorkouts() {
+  let raw = null, list;
+  try { raw = localStorage.getItem(KEY); list = JSON.parse(raw || "[]"); } catch (e) { list = null; }
+  if (!Array.isArray(list)) list = list && typeof list === 'object' && Array.isArray(list.workouts) ? list.workouts : null;
+  if (!list) {
+    if (raw && raw !== 'null') { try { localStorage.setItem('pulse-corrupt-' + KEY, raw); } catch (e) { /* */ } }
+    return [];
+  }
+  const good = [], bad = [];
+  list.forEach(it => { const w = normalizeWorkout(it); if (w) good.push(w); else bad.push(it); });
+  if (bad.length) {
+    try {
+      const prev = JSON.parse(localStorage.getItem('pulse-corrupt-workout-entries') || '[]');
+      localStorage.setItem('pulse-corrupt-workout-entries', JSON.stringify((Array.isArray(prev) ? prev : []).concat(bad).slice(-500)));
+      localStorage.setItem(KEY, JSON.stringify(good));
+    } catch (e) { /* keep the original text if it can't be set aside */ }
+  }
+  return good;
+}
+
+// A workout id no other entry has. Date.now() alone repeats when two entries are made in the same millisecond.
+function newWorkoutId() {
+  let id = Date.now();
+  const used = new Set(workouts.map(w => w.id));
+  while (used.has(id)) id++;
+  return id;
+}
+
+let workouts = loadWorkouts();
 let selected = "Jogging";
 let selectedFeeling = "😊";
 let selectedWarmupBody = "Full Body";
@@ -1767,7 +1815,7 @@ function saveWorkout() {
   let isPR = !existingPRs[unit] || a > existingPRs[unit];
 
   workouts.push({
-    id: Date.now(),
+    id: newWorkoutId(),
     exercise: name,
     amount: a,
     sets: sets,
@@ -3480,7 +3528,7 @@ function battleAttack() {
   const today = dateKey(new Date());
   const time = new Date().toTimeString().slice(0, 5);
   workouts.push({
-    id: Date.now(), exercise, amount: reps, sets: 1, unit: 'reps',
+    id: newWorkoutId(), exercise, amount: reps, sets: 1, unit: 'reps',
     date: today, time, isPR: false, feeling: '💪', notes: `Battle vs ${currentBattle.monster.name}`, weight: null, category: null
   });
   persist();
@@ -3633,7 +3681,7 @@ function completeSupersetRound() {
   const time = new Date().toTimeString().slice(0, 5);
   supersetExercises.forEach(e => {
     workouts.push({
-      id: Date.now() + Math.random() * 1000,
+      id: newWorkoutId(),
       exercise: e.name, amount: e.reps, sets: 1, unit: 'reps',
       date: today, time, isPR: false, feeling: '💪',
       notes: `Superset round ${supersetRounds + 1}`, weight: null, category: null
@@ -3769,7 +3817,7 @@ function logRoutine(i) {
   const time = now.toTimeString().slice(0, 5);
   r.items.forEach((it, idx) => {
     workouts.push({
-      id: Date.now() + idx,
+      id: newWorkoutId(),
       exercise: it.exercise, amount: it.amount, unit: it.unit,
       date, time, isPR: false, feeling: '😊', notes: '',
       weight: it.weight || null, category: it.category || null
@@ -4137,23 +4185,22 @@ function importData(event) {
       let imported = JSON.parse(e.target.result);
       if (!Array.isArray(imported)) { alert("Invalid backup file: expected a list of workouts."); return; }
       const clean = [];
+      const ids = new Set();
       for (const it of imported) {
-        if (!it || typeof it !== 'object') continue;
-        const amount = Number(it.amount);
-        if (!it.exercise || isNaN(amount) || !it.unit || !it.date) continue;
-        clean.push({
-          id: Number(it.id) || (Date.now() + Math.floor(Math.random() * 100000)),
-          exercise: String(it.exercise),
-          amount: amount,
-          unit: String(it.unit),
-          date: String(it.date),
-          time: it.time ? String(it.time) : '',
-          isPR: !!it.isPR,
-          feeling: it.feeling || '',
-          notes: it.notes ? String(it.notes) : '',
-          weight: (it.weight != null && !isNaN(it.weight)) ? Number(it.weight) : null,
-          category: it.category || null
-        });
+        // every field is kept (sets, bonus, realm…); only the ones the app relies on are checked and fixed
+        const w = normalizeWorkout(it);
+        if (!w || !it.unit) continue;
+        let id = Number(it.id) || (Date.now() + Math.floor(Math.random() * 100000));
+        while (ids.has(id)) id++;
+        ids.add(id);
+        w.id = id;
+        w.time = it.time ? String(it.time) : '';
+        w.isPR = !!it.isPR;
+        w.feeling = it.feeling || '';
+        w.notes = it.notes ? String(it.notes) : '';
+        if (w.weight === undefined) w.weight = null;
+        w.category = it.category || null;
+        clean.push(w);
       }
       if (clean.length === 0) { alert("No valid workouts found in that file."); return; }
       if (!confirm(`Import ${clean.length} workouts?\nThis replaces your current ${workouts.length} logged workouts.`)) return;

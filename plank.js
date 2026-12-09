@@ -53,7 +53,7 @@
     const today = dk(now());
     let w = workouts.find((x) => x.plankChallenge === today);
     if (!w && mins > 0) {
-      w = { id: Date.now(), exercise: 'Plank', amount: mins, sets: 1, unit: 'minutes', date: today, time: new Date().toTimeString().slice(0, 5),
+      w = { id: newWorkoutId(), exercise: 'Plank', amount: mins, sets: 1, unit: 'minutes', date: today, time: new Date().toTimeString().slice(0, 5),
         isPR: false, feeling: '💪', notes: '🧱 30-Day Plank Challenge', weight: null, category: null, plankChallenge: today };
       workouts.push(w);
     } else if (w) {

@@ -142,7 +142,7 @@
       const reps = Number(sh.querySelector('#encReps').value); if (!reps || reps < 1) { showToast('Enter your reps'); return; }
       const ex = sh.querySelector('#encEx').value; const r = G.rollDamage(reps);
       c.hp -= r.dmg; save();
-      workouts.push({ id: Date.now(), exercise: ex, amount: reps, sets: 1, unit: 'reps', date: dateKey(new Date()), time: new Date().toTimeString().slice(0, 5), isPR: false, feeling: '💪', notes: `Encounter: ${c.mob[0]}`, weight: null, category: null });
+      workouts.push({ id: newWorkoutId(), exercise: ex, amount: reps, sets: 1, unit: 'reps', date: dateKey(new Date()), time: new Date().toTimeString().slice(0, 5), isPR: false, feeling: '💪', notes: `Encounter: ${c.mob[0]}`, weight: null, category: null });
       const mob = sh.querySelector('#encMob'); G.fxHit && G.fxHit(mob, r.dmg, r.crit);
       if (c.hp <= 0) {
         const it = G.rollItemOfTier(3 + Math.floor(Math.random() * 3));
