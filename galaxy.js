@@ -306,7 +306,7 @@
   function loop(t) {
     views.forEach((v) => { if (!document.body.contains(v.cv)) views.delete(v); });
     if (!views.size) { raf = null; return; }
-    views.forEach((v) => draw(v, t));
+    views.forEach((v) => { if (v.cv.getClientRects().length) draw(v, t); }); // only views on screen: a hidden tab costs nothing
     raf = requestAnimationFrame(loop);
   }
   function addView(cv, full) {

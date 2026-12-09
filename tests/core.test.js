@@ -1,0 +1,87 @@
+// Core tracker checks: streaks, exercise lookups, history paging, timers and render speed on a big history.
+const { chromium } = require('playwright');
+const URL = process.env.PULSE_URL || 'http://localhost:8782';
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 430, height: 932 } }); const page = await ctx.newPage();
+  const errs = [], net = [], fails = []; const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? ' · ' + JSON.stringify(extra) : '')); if (!cond) fails.push(name); };
+  page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/vibrate|favicon/i.test(m.text())) errs.push(m.text()); });
+  page.on('request', (r) => { if (!r.url().startsWith(URL)) net.push(r.url()); }); page.on('dialog', (d) => d.accept());
+  await page.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
+  await page.goto(URL + '/index.html', { waitUntil: 'networkidle' });
+
+  // --- streaks: rest days bridge a gap, a missed day ends it, an unlogged today does not reset it
+  const streak = await page.evaluate(() => {
+    const at = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return dateKey(d); };
+    const W = [1, 2, 4, 5, 8].map((back, i) => ({ id: i + 1, exercise: 'Squats', amount: 10, sets: 1, unit: 'reps', date: at(back), time: '10:00' }));
+    workouts = W; localStorage.setItem('pulse-restdays-v1', JSON.stringify([at(3)]));
+    const a = getStreak(); // 1,2,(3 rest),4,5 = 4; 6 is missing
+    localStorage.setItem('pulse-restdays-v1', '[]'); const c = getStreak(); // 1,2 then a gap
+    workouts.push({ id: 9, exercise: 'Squats', amount: 10, sets: 1, unit: 'reps', date: at(0), time: '10:00' }); const d = getStreak();
+    return { a, c, d };
+  });
+  ok('streak counts rest days as bridges and stops at a missed day', streak.a === 4 && streak.c === 2 && streak.d === 3, streak);
+
+  // --- customs: a newly saved custom exercise is found straight away (lookups are cached)
+  const cust = await page.evaluate(() => {
+    localStorage.setItem('pulse-customs-v1', '[]'); const before = exMeta('Kettlebell swings');
+    addCustom('Kettlebell swings', 'reps', 'legs'); const after = exMeta('Kettlebell swings');
+    const viaOther = (localStorage.setItem('pulse-customs-v1', JSON.stringify([{ icon: '⭐', name: 'Farmer carry', unit: 'seconds', cat: 'arms' }])), exMeta('Farmer carry'));
+    localStorage.setItem('pulse-customs-v1', '{"not":"a list"}'); const bad = getCustoms();
+    const copy = getCustoms(); copy.push({ name: 'Ghost' }); const ghost = exMeta('Ghost');
+    localStorage.setItem('pulse-customs-v1', '[]');
+    return { before, after: after && after.cat, other: viaOther && viaOther.unit, bad: Array.isArray(bad) && bad.length === 0, ghost, core: exMeta('Squats').cat };
+  });
+  ok('custom exercise lookups stay correct when the save changes', cust.before === null && cust.after === 'legs' && cust.other === 'seconds' && cust.bad && cust.ghost === null && cust.core === 'legs', cust);
+
+  // --- big history: paged History, achievements agree, render stays fast
+  await page.evaluate(() => { const W = []; let id = 1; const ex = EXERCISES;
+    for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = ex[i % ex.length]; W.push({ id: id++, exercise: e.name, amount: 5 + (i % 30), sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); }
+    localStorage.setItem('pulse-workouts-v2', JSON.stringify(W)); localStorage.setItem('pulse-restdays-v1', '[]'); });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
+  const big = await page.evaluate(() => {
+    const t = []; for (let i = 0; i < 3; i++) { const s = performance.now(); render(); t.push(performance.now() - s); }
+    const rows = () => document.querySelectorAll('#historyList .historyRow').length;
+    const r1 = rows(); const more = document.querySelector('#historyList .history-more');
+    if (more) more.click(); const r2 = rows();
+    const s = document.getElementById('historySearch'); s.value = 'plank'; renderHistory(); const r3 = rows(); const onlyPlank = [...document.querySelectorAll('#historyList .pill')].every((p) => /plank/i.test(p.textContent));
+    s.value = ''; renderHistory(); const r4 = rows();
+    const unl = unlockedAchievementIds().size; const shown = document.querySelectorAll('#achievementList .achievement-card.unlocked').length;
+    return { ms: Math.round(Math.min(...t)), r1, r2, r3, onlyPlank, r4, more: !!more, unl, shown, label: document.getElementById('achievementCount').textContent, all: ACHIEVEMENTS.length };
+  });
+  ok('History shows 30 days with a Show older button, then more', big.r1 === 30 && big.more && big.r2 === 90, big);
+  ok('History search still searches everything and resets paging', big.r3 > 0 && big.onlyPlank && big.r4 === 30, big);
+  ok('achievement count matches the unlocked cards', big.unl === big.shown && big.label === big.unl + '/' + big.all, big);
+  ok('render() on 6,000 logs is under 200 ms', big.ms < 200, big.ms);
+
+  // --- timers. Time is moved by shifting Date.now (the timers are deadline based); ticks are run by hand.
+  await page.evaluate(() => { const real = Date.now.bind(Date); window.__off = 0; Date.now = () => real() + window.__off; G.nav && G.nav('goals'); });
+  const skip = (ms) => page.evaluate((ms) => { window.__off += ms; if (restInterval) restTick(); updateWorkoutTimerDisplay(); }, ms);
+  await page.evaluate(() => { setRestTime(60); startRestTimer(); });
+  await skip(10000);
+  const r1 = await page.evaluate(() => ({ left: restTimer, shown: document.getElementById('timerDisplay').textContent }));
+  ok('rest timer counts down by real time, however late the tick', r1.left === 50 && r1.shown === '50', r1);
+  await page.evaluate(() => pauseRestTimer()); await skip(20000);
+  const r2 = await page.evaluate(() => restTimer); await page.evaluate(() => pauseRestTimer()); await skip(5000);
+  const r3 = await page.evaluate(() => restTimer);
+  ok('pausing holds the time left', r2 === 50 && r3 === 45, { r2, r3 });
+  await skip(46000);
+  const r4 = await page.evaluate(() => ({ shown: document.getElementById('timerDisplay').textContent, running: !!restInterval }));
+  ok('rest timer finishes', /DONE/.test(r4.shown) && !r4.running, r4);
+  await page.evaluate(() => startRestTimer()); await skip(3000);
+  const r5 = await page.evaluate(() => ({ left: restTimer, running: !!restInterval }));
+  ok('starting again right after a finished rest runs a full rest', r5.running && r5.left === 57, r5);
+  await page.waitForTimeout(2300); await skip(0); const r6 = await page.evaluate(() => document.getElementById('timerDisplay').textContent);
+  ok('the old finish screen does not overwrite the new rest', /^5[4-7]$/.test(r6), r6);
+  await page.evaluate(() => resetRestTimer());
+
+  // --- workout timer keeps counting while the app is in the background
+  await page.evaluate(() => startWorkoutTimer()); await skip(5000);
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.evaluate(() => { window.__off += 60000; Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  const wt = await page.evaluate(() => document.getElementById('workoutTimerDisplay').textContent);
+  ok('workout timer includes time spent with the phone locked', wt === '00:01:05', wt);
+  await page.evaluate(() => resetWorkoutTimer());
+
+  ok('no console errors', errs.length === 0, errs.slice(0, 5)); ok('no outside requests', net.length === 0, net.slice(0, 5));
+  await b.close(); console.log(fails.length ? '\n' + fails.length + ' FAILED' : '\nALL PASSED'); process.exit(fails.length ? 1 : 0);
+})();

@@ -42,6 +42,7 @@ button,input,select{font:inherit;-webkit-appearance:none;appearance:none}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}label{font-size:9px;color:var(--muted);display:block;margin:0 0 5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;font-family:var(--mono)}input,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:13px;outline:none;font-size:14px;transition:all .15s}input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(73,227,154,.12)}
 .save{width:100%;background:var(--accent-grad);color:#06130d;border:0;border-radius:14px;padding:14px;font-weight:800;margin-top:12px;font-size:15px;cursor:pointer;transition:all .15s;box-shadow:0 6px 18px rgba(73,227,154,.22)}.save:active{transform:scale(.97)}.save.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 .historyRow{padding:12px 0;border-bottom:1px solid var(--line)}.historyRow:last-child{border:0}.hdate{font-weight:700;font-size:14px}.hitems{color:var(--muted);font-size:12px;line-height:1.6;margin-top:2px}.pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);padding:4px 8px;border-radius:8px;margin:2px 3px 0 0;font-size:11px}
+.history-more{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}.history-more:active{transform:scale(.98)}
 .section{display:none}.section.active{display:block;animation:fadeIn .2s ease}
 @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .tabs{display:flex;gap:3px;background:var(--panel);border:1px solid var(--line);padding:5px;border-radius:14px;margin-bottom:14px}.tab{flex:1;border:0;background:none;color:var(--muted);padding:10px 4px;border-radius:10px;font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:.8px;cursor:pointer;transition:all .18s;position:relative}.tab:active{transform:scale(.95)}.tab.active{background:var(--panel2);color:var(--accent)}.tab.active::before{content:"";position:absolute;top:3px;left:32%;right:32%;height:2px;border-radius:2px;background:var(--accent);box-shadow:var(--glow)}
@@ -850,9 +851,18 @@ const CORE_SKILL_COUNT = EXERCISES.length;
 
 // Saved custom exercises (reusable, remembered with their category/unit/icon)
 const CUSTOM_KEY = "pulse-customs-v1";
-function getCustoms() {
-  try { return JSON.parse(localStorage.getItem(CUSTOM_KEY) || "[]"); } catch (e) { return []; }
+// Parsed once per change of the stored text: exMeta()/icon() call this thousands of times per render.
+let _customsRaw = null, _customsVal = [], _metaMap = null; // _metaMap: name -> metadata, see exMeta()
+function syncCustoms() {
+  const raw = localStorage.getItem(CUSTOM_KEY) || "[]";
+  if (raw !== _customsRaw) {
+    let v; try { v = JSON.parse(raw); } catch (e) { v = []; }
+    _customsVal = Array.isArray(v) ? v.filter(c => c && typeof c.name === 'string') : [];
+    _customsRaw = raw; _metaMap = null;
+  }
 }
+// Callers may edit what they get back before saving it, so they get copies, never the cache itself.
+function getCustoms() { syncCustoms(); return _customsVal.map(c => Object.assign({}, c)); }
 function saveCustoms(arr) { localStorage.setItem(CUSTOM_KEY, JSON.stringify(arr)); }
 function addCustom(name, unit, cat) {
   const customs = getCustoms();
@@ -886,7 +896,9 @@ function sortForStyle(list) { return trainStyle() === 'bodyweight' ? list.slice(
 
 // Metadata for any exercise name (core, custom, or legacy-logged)
 function exMeta(name) {
-  return pickableExercises().find(e => e.name === name) || null;
+  syncCustoms();
+  if (!_metaMap) { _metaMap = new Map(); pickableExercises().forEach(e => { if (!_metaMap.has(e.name)) _metaMap.set(e.name, e); }); }
+  return _metaMap.get(name) || null;
 }
 
 // Prestige (derived automatically past 99 — see getPrestige)
@@ -1138,7 +1150,6 @@ let workoutTimerPaused = false;
 let workoutTimerStartTime = null;
 let workoutTimerElapsed = 0;
 let workoutTimerInterval = null;
-let workoutTimerBackgroundStart = null;
 
 function startWorkoutTimer() {
   if (workoutTimerRunning && !workoutTimerPaused) return;
@@ -1196,19 +1207,13 @@ function updateWorkoutTimerDisplay() {
   document.getElementById('workoutTimerDisplay').textContent = `${hours}:${minutes}:${seconds}`;
 }
 
+// The workout timer is wall-clock based, so it keeps counting while the phone is locked
+// (it used to subtract the time spent in the background, which froze it between sets).
+// On return the display catches up at once instead of waiting for the next tick.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    if (workoutTimerRunning && !workoutTimerPaused) {
-      workoutTimerBackgroundStart = Date.now();
-    }
-  } else {
-    if (workoutTimerRunning && !workoutTimerPaused && workoutTimerBackgroundStart) {
-      const bgTime = Date.now() - workoutTimerBackgroundStart;
-      workoutTimerStartTime += bgTime;
-      workoutTimerBackgroundStart = null;
-      updateWorkoutTimerDisplay();
-    }
-  }
+  if (document.hidden) return;
+  if (workoutTimerRunning && !workoutTimerPaused) updateWorkoutTimerDisplay();
+  if (restInterval && !restPaused) restTick();
 });
 
 // ============================================
@@ -1399,15 +1404,16 @@ function getTotalVolume() {
 
 function getStreak() {
   const rest = new Set(getRestDays());
+  const logged = new Set(workouts.map(w => w.date)); // one pass instead of a scan per streak day
   let streak = 0;
   let d = new Date();
   // "Today pending": if nothing is logged today yet, don't reset the streak to 0 —
   // start counting from yesterday so the number holds until the day is actually missed.
   const tKey = dateKey(d);
-  if (!workouts.some(w => w.date === tKey) && !rest.has(tKey)) d.setDate(d.getDate() - 1);
+  if (!logged.has(tKey) && !rest.has(tKey)) d.setDate(d.getDate() - 1);
   while (true) {
     const key = dateKey(d);
-    if (workouts.some(w => w.date === key)) { streak++; d.setDate(d.getDate() - 1); }
+    if (logged.has(key)) { streak++; d.setDate(d.getDate() - 1); }
     else if (rest.has(key)) { d.setDate(d.getDate() - 1); } // rest day freeze: keeps streak alive
     else break;
   }
@@ -2020,6 +2026,8 @@ let restTimer = 60;
 let restMax = 60;
 let restInterval = null;
 let restPaused = false;
+let restDeadline = 0;   // Date.now() when the rest ends; the countdown is worked out from this, never counted down per tick
+let restPausedLeftMs = 0;
 let wakeLock = null;
 
 function setRestTime(seconds, btn) {
@@ -2045,6 +2053,7 @@ function customRestTime() {
 
 function startRestTimer() {
   if (restInterval) return;
+  if (!(restTimer > 0)) restTimer = restMax; // a finished rest starts over instead of ending at once
   keepScreenAwake();
   restPaused = false;
   document.getElementById('timerStatus').textContent = '⏱️ Running...';
@@ -2052,54 +2061,54 @@ function startRestTimer() {
   document.getElementById('timerWarning').style.display = 'none';
   haptic('medium');
 
-  restInterval = setInterval(() => {
-    if (!restPaused) {
-      restTimer--;
-      const display = document.getElementById('timerDisplay');
-      display.textContent = restTimer;
+  restDeadline = Date.now() + restTimer * 1000;
+  restInterval = setInterval(restTick, 250);
+}
 
-      if (restTimer <= 3 && restTimer > 0) {
-        haptic('light');
-      }
-      if (restTimer <= 10) {
-        display.className = 'timer-big danger';
-        document.getElementById('timerProgress').className = 'bar danger';
-      } else if (restTimer <= 30) {
-        display.className = 'timer-big warning';
-        document.getElementById('timerProgress').className = 'bar warning';
-      } else {
-        display.className = 'timer-big';
-        document.getElementById('timerProgress').className = 'bar';
-      }
+// One step of the rest countdown. Deadline-based, so a locked phone, a throttled tab or a slow
+// tick never stretches the rest: when the app comes back the timer shows the true time left.
+function restTick() {
+  if (!restInterval || restPaused) return;
+  const left = Math.max(0, Math.ceil((restDeadline - Date.now()) / 1000));
+  if (left === restTimer && left > 0) return;
+  restTimer = left;
+  const display = document.getElementById('timerDisplay');
+  const bar = document.getElementById('timerProgress');
+  display.textContent = restTimer;
+  if (restTimer <= 3 && restTimer > 0) haptic('light');
+  const level = restTimer <= 10 ? ' danger' : restTimer <= 30 ? ' warning' : '';
+  display.className = 'timer-big' + level;
+  bar.className = 'bar' + level;
+  bar.style.width = (restTimer / restMax * 100) + '%';
 
-      document.getElementById('timerProgress').style.width = (restTimer / restMax * 100) + '%';
-
-      if (restTimer <= 0) {
-        clearInterval(restInterval);
-        restInterval = null;
-        display.textContent = '⏰ DONE!';
-        display.className = 'timer-big';
-        document.getElementById('timerStatus').textContent = '✅ Rest complete! Get ready!';
-        document.getElementById('timerStatus').style.color = 'var(--green)';
-        haptic('success');
-        playSound('alarm');
-        releaseWakeLock();
-        setTimeout(() => {
-          document.getElementById('timerDisplay').textContent = restMax;
-          document.getElementById('timerDisplay').className = 'timer-big';
-          document.getElementById('timerProgress').style.width = '100%';
-          document.getElementById('timerProgress').className = 'bar';
-          document.getElementById('timerStatus').textContent = 'Ready';
-          document.getElementById('timerStatus').style.color = 'var(--muted)';
-        }, 2000);
-      }
-    }
-  }, 1000);
+  if (restTimer <= 0) {
+    clearInterval(restInterval);
+    restInterval = null;
+    display.textContent = '⏰ DONE!';
+    display.className = 'timer-big';
+    document.getElementById('timerStatus').textContent = '✅ Rest complete! Get ready!';
+    document.getElementById('timerStatus').style.color = 'var(--green)';
+    haptic('success');
+    playSound('alarm');
+    releaseWakeLock();
+    setTimeout(() => {
+      if (restInterval) return; // a new rest already started: leave its display alone
+      restTimer = restMax;
+      display.textContent = restMax;
+      display.className = 'timer-big';
+      bar.style.width = '100%';
+      bar.className = 'bar';
+      document.getElementById('timerStatus').textContent = 'Ready';
+      document.getElementById('timerStatus').style.color = 'var(--muted)';
+    }, 2000);
+  }
 }
 
 function pauseRestTimer() {
   if (restInterval) {
     restPaused = !restPaused;
+    if (restPaused) restPausedLeftMs = Math.max(0, restDeadline - Date.now());
+    else restDeadline = Date.now() + restPausedLeftMs;
     document.getElementById('timerStatus').textContent = restPaused ? '⏸️ Paused' : '▶️ Running';
     document.getElementById('timerStatus').style.color = restPaused ? 'var(--orange)' : 'var(--green)';
     haptic('light');
@@ -2374,12 +2383,12 @@ function render() {
   document.getElementById("sessionCount").textContent = td.length;
   document.getElementById("repTotal").textContent = td.filter(x => x.unit === "reps").reduce((s, x) => s + x.amount * (x.sets||1), 0);
   document.getElementById("timeTotal").textContent = Math.round(td.filter(x => x.unit === "minutes").reduce((s, x) => s + x.amount * (x.sets||1), 0));
-  document.getElementById("streakDisplay").textContent = getStreak();
+  let streak = getStreak();
+  document.getElementById("streakDisplay").textContent = streak;
 
   let km = td.filter(x => x.unit === "km").reduce((s, x) => s + x.amount, 0);
   document.getElementById("todayDistance").textContent = km ? km + " km" : "";
 
-  let streak = getStreak();
   let mot = td.length ? "Nice work — keep the momentum going." : "Ready when you are.";
   if (streak >= 7) mot = `🔥 ${streak}-day streak! Unstoppable!`;
   else if (streak >= 3) mot = `💪 ${streak}-day streak! Consistency is key!`;
@@ -2409,11 +2418,10 @@ function render() {
   // Progress - Level System
   renderLevels();
 
-  // Progress - Capes
-  renderCapes();
-
-  // Progress - Achievements
-  renderAchievements();
+  // Progress - Capes + Achievements (share one pass of the achievement checks)
+  const unlockedIds = unlockedAchievementIds();
+  renderCapes(unlockedIds);
+  renderAchievements(unlockedIds);
 
   // Progress - Body Part Chart
   renderBodyPartChart();
@@ -2843,11 +2851,14 @@ function renderLevels() {
 // ============================================
 // CAPES
 // ============================================
-function renderCapes() {
+// Which achievements are earned right now. The checks scan the whole history, so render() runs them once.
+function unlockedAchievementIds() { return new Set(ACHIEVEMENTS.filter(a => a.check()).map(a => a.id)); }
+
+function renderCapes(unlockedIds) {
   const xpMap = getSkillXPMap();
   const skill99 = EXERCISES.filter(e => getLevelFromXP(xpMap[e.name] || 0) >= 99);
   const allMax = skill99.length === EXERCISES.length;
-  const unlockedAch = ACHIEVEMENTS.filter(a => a.check()).length;
+  const unlockedAch = (unlockedIds || unlockedAchievementIds()).size;
   const totalAch = ACHIEVEMENTS.length;
   const comp = unlockedAch >= totalAch;
   const trim = allMax && comp;
@@ -2871,16 +2882,16 @@ function renderCapes() {
 // ============================================
 // ACHIEVEMENTS
 // ============================================
-function renderAchievements() {
-  const unlocked = ACHIEVEMENTS.filter(a => a.check());
+function renderAchievements(unlockedIds) {
+  const unlocked = unlockedIds || unlockedAchievementIds();
   const total = ACHIEVEMENTS.length;
-  document.getElementById('achievementCount').textContent = `${unlocked.length}/${total}`;
+  document.getElementById('achievementCount').textContent = `${unlocked.size}/${total}`;
   const tierColors = { bronze: 'bronze', silver: 'silver', gold: 'gold', diamond: 'diamond', star: 'star' };
   const container = document.getElementById('achievementList');
   container.innerHTML = `
     <div class="achievement-grid">
       ${ACHIEVEMENTS.map(a => {
-        const isUnlocked = a.check();
+        const isUnlocked = unlocked.has(a.id);
         return `<div class="achievement-card ${isUnlocked ? 'unlocked' : 'locked'}">
           <span class="icon">${a.icon}</span>
           <div class="name">${a.name}</div>
@@ -3650,20 +3661,33 @@ function renderBattleTab() {
 // ============================================
 // HISTORY
 // ============================================
+const HISTORY_PAGE_DAYS = 30;
+function showMoreHistory() {
+  renderHistory.days = (renderHistory.days || HISTORY_PAGE_DAYS) + HISTORY_PAGE_DAYS * 2;
+  renderHistory();
+  haptic('light');
+}
 function renderHistory() {
   const q = (document.getElementById("historySearch")?.value || "").trim().toLowerCase();
   let list = workouts;
   if (q) list = workouts.filter(x => (x.exercise || '').toLowerCase().includes(q) || (x.notes || '').toLowerCase().includes(q));
-  let dates = [...new Set(list.map(x => x.date))].sort().reverse();
+  // group in one pass, newest day first
+  const byDate = new Map();
+  list.forEach(x => { const g = byDate.get(x.date); if (g) g.push(x); else byDate.set(x.date, [x]); });
+  const allDates = [...byDate.keys()].sort().reverse();
+  // Long histories are drawn a page of days at a time: thousands of rows made every save slow on phones.
+  if (renderHistory._q !== q) { renderHistory._q = q; renderHistory.days = HISTORY_PAGE_DAYS; }
+  const dates = allDates.slice(0, renderHistory.days || HISTORY_PAGE_DAYS);
+  const hidden = allDates.length - dates.length;
   document.getElementById("historyList").innerHTML = dates.length ?
     dates.map(d =>
       `<div class="historyRow">
         <div class="hdate">${fmtDate(d)}</div>
-        <div class="hitems">${list.filter(x => x.date === d).map(x =>
+        <div class="hitems">${byDate.get(d).map(x =>
           `<span class="pill" onclick="editWorkout(${x.id})" style="cursor:pointer">${icon(x.exercise)} ${esc(x.exercise)} · ${(x.sets||1)>1?x.sets+'×':''}${x.amount} ${x.unit}${x.weight ? ' @' + x.weight + 'kg' : ''} ${x.isPR ? '🏆' : ''} ${x.feeling || ''}${x.notes ? ' · ' + esc(x.notes) : ''}</span>`
         ).join("")}</div>
       </div>`
-    ).join("") :
+    ).join("") + (hidden > 0 ? `<button type="button" class="history-more" onclick="showMoreHistory()">Show older days (${hidden} more)</button>` : '') :
     (q ? '<div class="empty">No workouts match your search.</div>' : '<div class="empty">Your history will appear here.</div>');
   document.getElementById("totalWorkoutsLabel").textContent = workouts.length + " total";
 }

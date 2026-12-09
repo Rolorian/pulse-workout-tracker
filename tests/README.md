@@ -3,7 +3,25 @@
 Playwright scripts that drive the real app in a headless phone-sized browser.
 Every run fails on any console error or any request that leaves this machine.
 
+Run everything (starts a local server on port 8782 if one isn't running):
+
+    tests/run.sh                 # all suites + the balance simulation
+    tests/run.sh core offline    # just these suites
+
+Or by hand:
+
     python3 -m http.server 8782        # from the repo root
     node tests/foundation.test.js      # needs `playwright` installed
 
-These files are not part of the app and are never cached by the service worker.
+| File | What it covers |
+| --- | --- |
+| `core.test.js` | Streaks and rest days, custom-exercise lookups, paged History and search, achievements, rest and workout timers, and a render-speed budget on a 6,000-log history |
+| `foundation.test.js` | Home layout, the save safety layer (repair, storage full, restore), backups, precache list, Adventure navigation |
+| `offline.test.js` | Service worker install, booting and logging with no network, offline fallbacks |
+| `overhaul.test.js` | Pets, muscle map, coach notes, locked backups, accessibility labels, boss rematches, challenges, dungeons |
+| `balance.sim.js` | Combat balance simulation (prints a table; no pass/fail) |
+
+Tooling: Playwright only (already used by the project). No `package.json` and no
+build step, on purpose. The app stays plain files that GitHub Pages serves as they are.
+
+These files are not part of the app and are never precached by the service worker.

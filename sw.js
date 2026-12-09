@@ -1,7 +1,7 @@
 /* Pulse Workout Tracker — service worker
    Cache-first for the app shell so it loads instantly and fully offline.
    Bump CACHE on every release so clients pick up the new files. */
-const CACHE = 'pulse-v35';
+const CACHE = 'pulse-v36';
 const SHELL = [
   './',
   './index.html',
@@ -298,8 +298,10 @@ self.addEventListener('fetch', (e) => {
   // falling back to the offline copy if there's no signal or the network is slow (>3.5s).
   e.respondWith(new Promise((resolve) => {
     let settled = false;
-    const fallback = () => caches.match(req, { ignoreSearch: req.mode === 'navigate' })
-      .then((c) => c || caches.match('./index.html'));
+    const nav = req.mode === 'navigate';
+    // only a page load falls back to the app shell: a missing script or JSON must not be answered with HTML
+    const fallback = () => caches.match(req, { ignoreSearch: nav })
+      .then((c) => c || (nav ? caches.match('./index.html') : undefined));
     const timer = setTimeout(() => {
       fallback().then((c) => { if (c && !settled) { settled = true; resolve(c); } });
     }, 3500);

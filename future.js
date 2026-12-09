@@ -112,7 +112,7 @@
         <div class="statbar"><div><b>${(recent.length * 13).toLocaleString()}</b><span>workouts</span></div><div><b>${(repsR * 13).toLocaleString()}</b><span>reps</span></div><div><b>${d28 * 13}</b><span>training days</span></div></div></div>`;
     const good = el.querySelector('#futGood'), bad = el.querySelector('#futBad');
     cancelAnimationFrame(raf);
-    const loop = (t) => { if (!document.body.contains(good)) return; G.drawHero && G.drawHero(good, t, { stage: futStage }); G.drawHero && G.drawHero(bad, 0, { stage: g.stage }); raf = requestAnimationFrame(loop); };
+    const loop = (t) => { if (!document.body.contains(good)) return; if (!good.getClientRects().length) { raf = requestAnimationFrame(loop); return; } /* off screen: skip the drawing */ G.drawHero && G.drawHero(good, t, { stage: futStage }); G.drawHero && G.drawHero(bad, 0, { stage: g.stage }); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
   };
 })();

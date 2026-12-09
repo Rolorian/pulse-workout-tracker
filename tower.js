@@ -81,7 +81,7 @@
 
   // ---------------- drawing ----------------
   function draw(cv, t) {
-    const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height; const dpr = W / cv.clientWidth || 2;
+    const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height; const dpr = cv.clientWidth ? W / cv.clientWidth : 2; // clientWidth is 0 inside a closed fold: W/0 would be Infinity
     const c = compute(); const hr = new Date().getHours(); const night = hr < 7 || hr >= 19;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
     if (night) { sky.addColorStop(0, '#060a1c'); sky.addColorStop(1, '#16203a'); } else { sky.addColorStop(0, '#3d7bd1'); sky.addColorStop(1, '#a9d4f5'); }
@@ -147,7 +147,7 @@
     const cv = el.querySelector('#towerCv');
     const dpr = Math.min(window.devicePixelRatio || 1, 2); cv.width = cv.clientWidth * dpr || 600; cv.height = 240 * dpr;
     cancelAnimationFrame(raf);
-    const loop = (t) => { if (!document.body.contains(cv)) return; if (document.getElementById('today').classList.contains('active')) draw(cv, t); raf = requestAnimationFrame(loop); };
+    const loop = (t) => { if (!document.body.contains(cv)) return; if (cv.clientWidth && document.getElementById('today').classList.contains('active')) draw(cv, t); /* skip while folded away */ raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
   }
   G.renderTower = render;
