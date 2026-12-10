@@ -14,7 +14,7 @@ if ! curl -s -o /dev/null "$PULSE_URL/index.html"; then
 fi
 mkdir -p /tmp/shots/p1 /tmp/shots/p2
 # name or name:Time/Zone (runs that suite with the browser in another time zone)
-names=("$@"); [ ${#names[@]} -eq 0 ] && names=(core core:America/Los_Angeles foundation offline overhaul)
+names=("$@"); [ ${#names[@]} -eq 0 ] && names=(core core:America/Los_Angeles circuit foundation offline overhaul)
 failed=0
 for n in "${names[@]}"; do
   echo "== $n"

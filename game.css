@@ -195,6 +195,23 @@
 .cs-opts{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
 .cs-est{font-size:13px;color:var(--muted);margin:6px 0}.cs-est b{color:var(--text);font-family:var(--mono)}
 .cs-voice{display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0}
+.cs-lbl{font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-top:10px}
+.cs-lbl+.cs-presets{margin-top:6px}
+.cs-good{font-size:13px;margin:4px 0 10px;padding:8px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.cs-saved{display:inline-flex;align-items:center}.cs-x{background:none;border:0;color:var(--muted);font-size:13px;padding:2px 6px;cursor:pointer}
+.cs-note{font-size:12px;margin-top:4px}
+.cs-hist{margin-top:12px;font-size:13px}.cs-hist summary{cursor:pointer;font-weight:700;padding:6px 0}
+.cs-sub{font-weight:800;margin:8px 0 4px}
+.cs-hrow{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}.cs-hrow b{font-family:var(--mono)}
+.cc-hint{font-size:12px;color:var(--muted);margin:8px 0 2px}
+.cp-ringbox.sm{width:min(48vw,190px)}.cp-ringbox.sm .cp-secs{font-size:44px}.cp-ringbox.sm .cp-ico{font-size:30px}
+.cp-amrap{width:100%;max-width:420px;margin-top:12px;display:flex;flex-direction:column;gap:8px;align-items:stretch;text-align:center}
+.cp-score{font:700 15px var(--mono)}.cp-score b{color:var(--pc);font-size:20px}
+.cp-alist{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.cp-alist span{padding:5px 9px;border-radius:9px;background:var(--panel);border:1px solid var(--line);font-size:13px;opacity:.6}
+.cp-alist span.cur{opacity:1;border-color:var(--pc);font-weight:800}.cp-alist span.done{opacity:.9}
+.cp-vs{font:700 13px var(--mono);margin-top:8px}
+.cp-tip{margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:13px}
+.cp-howto{width:100%;max-width:420px;margin-top:10px;text-align:left}
 .cp{position:fixed;inset:0;z-index:106;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--pc) 16%,transparent),transparent 65%),var(--bg);display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 16px);overflow:auto;transition:background .4s}
 .cp-top{width:100%;max-width:520px;display:flex;justify-content:space-between;font:600 12px var(--mono);color:var(--muted)}.cp-top b{color:var(--text)}
 .cp-phase{margin-top:18px;font:900 22px var(--mono);letter-spacing:6px;color:var(--pc);text-shadow:0 0 22px color-mix(in srgb,var(--pc) 60%,transparent)}
