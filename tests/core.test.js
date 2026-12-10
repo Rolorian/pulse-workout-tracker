@@ -239,6 +239,45 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   ok('workout timer includes time spent with the phone locked', wt === '00:01:05', wt);
   await page.evaluate(() => resetWorkoutTimer());
 
+  // --- log form shortcuts: favourites, recent moves, last time + "same again", repeat last session
+  const qol = await page.evaluate(() => {
+    const at = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return dateKey(d); };
+    workouts = [
+      { id: 1, exercise: 'Squats', amount: 12, sets: 3, unit: 'reps', date: at(5), time: '08:00', weight: 20 },
+      { id: 2, exercise: 'Press-ups', amount: 15, sets: 2, unit: 'reps', date: at(1), time: '07:00' },
+      { id: 3, exercise: 'Plank', amount: 1.5, sets: 1, unit: 'minutes', date: at(1), time: '07:10' },
+      { id: 4, exercise: 'Press-ups', amount: 20, sets: 1, unit: 'reps', date: at(1), time: '07:20' },
+      { id: 5, exercise: 'Lunges', amount: 10, sets: 1, unit: 'reps', date: at(0), time: '06:00' }];
+    persist(); localStorage.removeItem('pulse-favs-v1');
+    openAdd();
+    const heads = () => [...document.querySelectorAll('#exerciseGrid .exgrid-head')].map((h) => h.textContent);
+    const recentBtns = () => { const out = []; let on = false; document.querySelectorAll('#exerciseGrid > *').forEach((el) => { if (el.classList.contains('exgrid-head')) on = /Recent/.test(el.textContent); else if (on) out.push(el.textContent); }); return out; };
+    const r1 = { heads: heads().slice(0, 2), recent: recentBtns() };
+    const chips = [...document.querySelectorAll('#lastSession .ls-chip')].map((c) => c.textContent.trim());
+    const lsHead = document.querySelector('#lastSession .ls-head').textContent;
+    document.querySelectorAll('#lastSession .ls-chip')[0].click(); // Press-ups, the last one of that day (1×20)
+    const filled = [selected, document.getElementById('sets').value, document.getElementById('amount').value];
+    selectEx('Squats', 'reps'); const lt = document.querySelector('.last-time').textContent.replace(/\s+/g, ' ');
+    const coachG = G.coachNudge; G.coachNudge = null; renderExercises(); const ltPlain = document.querySelector('.last-time').textContent.replace(/\s+/g, ' '); G.coachNudge = coachG; renderExercises();
+    document.querySelector('.last-time button').click(); // Same again
+    const same = [document.getElementById('sets').value, document.getElementById('amount').value, document.getElementById('weight').value];
+    [...document.querySelectorAll('.last-time button')].find((b) => /Favourite/.test(b.textContent)).click();
+    const r2 = heads().slice(0, 1); const favs = JSON.parse(localStorage.getItem('pulse-favs-v1'));
+    selectEx('Burpees', 'reps'); const first = document.querySelector('.last-time').textContent;
+    closeModal(); editWorkout(2); const editLs = document.getElementById('lastSession').innerHTML; const editSame = /Same again/.test(document.querySelector('.last-time') ? document.querySelector('.last-time').textContent : '');
+    closeModal(); localStorage.removeItem('pulse-favs-v1');
+    return { r1, chips, lsHead, filled, lt, ltPlain, same, r2, favs, first, editLs, editSame };
+  });
+  ok('picker shows recent moves first, newest first', qol.r1.heads[0] === '🕘 Recent' && qol.r1.recent.slice(0, 4).map((t) => t.replace(/^\W+/, '')).join() === 'Lunges,Press-ups,Plank,Squats', qol.r1);
+  ok('repeat yesterday lists one chip per exercise', /yesterday/.test(qol.lsHead) && qol.chips.length === 2 && /Press-ups 20/.test(qol.chips[0]) && /Plank 1\.5/.test(qol.chips[1]), qol.chips);
+  ok('tapping a repeat chip fills the form', qol.filled.join() === 'Press-ups,1,20', qol.filled);
+  ok('last weight is shown next to the coach line, without repeating it', /^Last weight: 20 kg/.test(qol.lt), qol.lt);
+  ok('without the coach line, "last time" shows sets, amount, weight and when', /Last time: 3 × 12 reps · 20 kg \(5 days ago\)/.test(qol.ltPlain), qol.ltPlain);
+  ok('"same again" fills sets, amount and weight', qol.same.join() === '3,12,20', qol.same);
+  ok('favourites show above recent and are saved', qol.r2[0] === '⭐ Favourites' && qol.favs.join() === 'Squats', qol);
+  ok('a first-time move says so', /First time/.test(qol.first), qol.first);
+  ok('editing hides repeat chips and "same again"', qol.editLs === '' && !qol.editSame, qol);
+
   // --- weeks run Monday to Sunday; on a Sunday evening this week's cards still show this week
   const sun = await ctx.newPage(); sun.on('pageerror', (e) => errs.push('sunday: ' + e.message));
   await sun.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });

@@ -153,6 +153,12 @@ input.field-bad,select.field-bad,input.field-bad:focus,select.field-bad:focus{bo
 .quick-log-row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .quick-log-row button{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font-weight:700;font-size:12px;cursor:pointer;transition:all .15s;flex:1;min-width:80px}
 .quick-log-row button:active{transform:scale(.95)}
+.ls-head{font-size:11px;color:var(--muted);font-weight:700;margin:2px 0 6px}
+.ls-row{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none}
+.ls-chip{flex:none;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap}
+.ls-chip span{color:var(--muted);font-family:var(--mono);font-weight:600}.ls-chip.done{opacity:.55}
+.last-time{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;font-size:12px;margin:8px 0 4px;padding:8px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.last-time b{font-family:var(--mono)}.lt-btn{padding:5px 9px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font-weight:700;font-size:11px;cursor:pointer}
 .quick-log-row button .sub{font-weight:400;color:var(--muted);font-size:10px;display:block}
 
 /* Weekly Wrap */
@@ -679,6 +685,7 @@ input.field-bad,select.field-bad,input.field-bad:focus,select.field-bad:focus{bo
 <button onclick="quickReLog()">📋 Re-log Last</button>
 <button onclick="quickReLogWithIncrement()">⬆️ +1 More</button>
 </div>
+<div id="lastSession"></div>
 
 <input class="search-box" id="exSearch" type="text" placeholder="🔍 Search 180+ exercises… e.g. press ups" oninput="renderExercises()" style="margin-bottom:8px">
 <div class="exgrid" id="exerciseGrid"></div>
@@ -1648,6 +1655,7 @@ function openAdd() {
   document.getElementById("entryDate").value = todayKey();
   document.getElementById("entryTime").value = new Date().toTimeString().slice(0, 5);
   clearModalFields();
+  renderLastSession();
   selectedFeeling = "😊";
   document.querySelectorAll('.feeling-btn').forEach(b => b.classList.remove('selected'));
   document.querySelector('.feeling-btn[data-feeling="😊"]')?.classList.add('selected');
@@ -1660,6 +1668,7 @@ function editWorkout(id) {
   const w = workouts.find(x => x.id === id);
   if (!w) return;
   editingId = id;
+  renderLastSession();
   document.getElementById("modalTitle").textContent = "Edit Workout";
   document.getElementById("saveBtn").textContent = "💾 Update Workout";
   document.getElementById("deleteEntryBtn").style.display = "";
@@ -1709,6 +1718,14 @@ function renderExercises() {
   const catName = {};
   CATEGORIES.forEach(c => catName[c.id] = c.name);
   let html = "";
+  // favourites and recent moves first, so the usual picks are one tap away
+  if (!q) {
+    const btn = e => `<button class="ex ${selected === e.name ? "selected" : ""}" onclick="selectEx('${escAttr(e.name)}','${e.unit}')">${e.icon}<b>${esc(e.name)}</b></button>`;
+    const favs = getFavs().map(n => picks.find(e => e.name === n)).filter(Boolean);
+    const recent = recentExercises(8).map(n => picks.find(e => e.name === n)).filter(e => e && !favs.includes(e));
+    if (favs.length) html += `<div class="exgrid-head">⭐ Favourites</div>` + favs.map(btn).join("");
+    if (recent.length) html += `<div class="exgrid-head">🕘 Recent</div>` + recent.map(btn).join("");
+  }
   CATEGORIES.map(c => c.id).forEach(cid => {
     const items = picks.filter(e => (e.cat || 'custom') === cid);
     if (!items.length) return;
@@ -1722,7 +1739,7 @@ function renderExercises() {
   if (!html && q) html = `<div class="exgrid-head">No matches for “${esc(q)}”</div>`;
   html += `<button class="ex ${selected === "Custom" ? "selected" : ""}" onclick="selectNewCustom()" style="grid-column:1/-1">➕ <b>New custom exercise</b></button>`;
   document.getElementById("exerciseGrid").innerHTML = html;
-  const how = document.getElementById("exHowTo"); if (how) how.innerHTML = window.howToHtml ? howToHtml(selected) : '';
+  const how = document.getElementById("exHowTo"); if (how) how.innerHTML = lastTimeHtml(selected) + (window.howToHtml ? howToHtml(selected) : '');
   const customBox = document.getElementById("customNameContainer");
   const categorySelector = document.getElementById("categorySelector");
   if (selected === "Custom") {
@@ -1768,22 +1785,82 @@ function quickReLog(increment) {
     showToast('Nothing logged yet — pick an exercise below.');
     return;
   }
-  const last = workouts[workouts.length - 1];
-  selected = exMeta(last.exercise) ? last.exercise : "Custom";
-  document.getElementById("unit").value = last.unit;
-  document.getElementById("amount").value = last.amount + (increment ? 1 : 0);
-  document.getElementById("sets").value = last.sets || 1;
-  document.getElementById("weight").value = last.weight != null ? last.weight : "";
-  renderExercises();
-  if (selected === "Custom") {
-    document.getElementById("customNameInput").value = last.exercise;
-    if (last.category) document.getElementById("categoryAssign").value = last.category;
-  }
-  haptic('light');
-  playSound('click');
+  fillFrom(workouts[workouts.length - 1], increment);
 }
 
 function quickReLogWithIncrement() { quickReLog(true); }
+
+// ---- Favourites, recent moves, "last time" and "repeat last session" (log form shortcuts) ----
+const FAV_KEY = 'pulse-favs-v1';
+function getFavs() {
+  try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch (e) { return []; }
+}
+function toggleFav(name) {
+  const f = getFavs(); const i = f.indexOf(name);
+  if (i >= 0) f.splice(i, 1); else { f.unshift(name); if (f.length > 12) f.length = 12; }
+  localStorage.setItem(FAV_KEY, JSON.stringify(f));
+  showToast(i >= 0 ? `Removed ${name} from favourites` : `⭐ ${name} added to favourites`, null, null, 2000);
+  renderExercises(); haptic('selection');
+}
+const entryKey = w => (w.date || '') + ' ' + (w.time || '00:00');
+// Newest first, one per exercise
+function recentExercises(n) {
+  const seen = new Set(); const out = [];
+  const sorted = workouts.slice().sort((a, b) => entryKey(b) < entryKey(a) ? -1 : entryKey(b) > entryKey(a) ? 1 : 0);
+  for (const w of sorted) { if (!seen.has(w.exercise)) { seen.add(w.exercise); out.push(w.exercise); if (out.length >= n) break; } }
+  return out;
+}
+function lastOf(name) {
+  let best = null;
+  workouts.forEach(w => { if (w.exercise === name && w.id !== editingId && (!best || entryKey(w) >= entryKey(best))) best = w; });
+  return best;
+}
+function daysAgoText(key) {
+  const d = Math.round((new Date(todayKey() + 'T12:00').getTime() - new Date(key + 'T12:00').getTime()) / 864e5);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+}
+function lastTimeHtml(name) {
+  if (!name || name === 'Custom') return '';
+  const w = lastOf(name); const fav = getFavs().includes(name);
+  const favBtn = `<button class="lt-btn" onclick="toggleFav('${escAttr(name)}')" aria-pressed="${fav}">${fav ? '★ Favourite' : '☆ Favourite'}</button>`;
+  if (!w) return `<div class="last-time"><span class="muted">First time logging this one 🎉</span>${favBtn}</div>`;
+  const what = `${(w.sets || 1) > 1 ? w.sets + ' × ' : ''}${w.amount} ${esc(w.unit)}${w.weight ? ' · ' + w.weight + ' kg' : ''}`;
+  // the coach's "Last: … Try …" line already shows last time; then only the weight is added here
+  const coached = window.G && G.coachNudge && G.coachNudge(name);
+  const text = coached ? (w.weight ? `Last weight: <b>${w.weight} kg</b>` : '') : `Last time: <b>${what}</b> <span class="muted">(${daysAgoText(w.date)})</span>`;
+  return `<div class="last-time"><span>${text}</span>` +
+    (editingId === null ? `<button class="lt-btn" onclick="sameAgain()">↺ Same again</button>` : '') + favBtn + `</div>`;
+}
+// Fill the form from one entry: exercise, unit, sets, amount and weight
+function fillFrom(w, increment) {
+  selected = exMeta(w.exercise) ? w.exercise : "Custom";
+  document.getElementById("unit").value = w.unit;
+  document.getElementById("amount").value = w.amount + (increment ? 1 : 0);
+  document.getElementById("sets").value = w.sets || 1;
+  document.getElementById("weight").value = w.weight != null ? w.weight : "";
+  renderExercises();
+  if (selected === "Custom") {
+    document.getElementById("customNameInput").value = w.exercise;
+    if (w.category) document.getElementById("categoryAssign").value = w.category;
+  }
+  haptic('light'); playSound('click');
+}
+function sameAgain() { const w = lastOf(selected); if (w) fillFrom(w); }
+// The most recent day before today with workouts, one entry per exercise, in the order you did them
+let lastSessionEntries = [];
+function renderLastSession() {
+  const el = document.getElementById('lastSession'); if (!el) return;
+  const today = todayKey();
+  let day = null; workouts.forEach(w => { if (w.date < today && (!day || w.date > day)) day = w.date; });
+  if (!day || editingId !== null) { el.innerHTML = ''; lastSessionEntries = []; return; }
+  const byEx = new Map();
+  workouts.filter(w => w.date === day).sort((a, b) => entryKey(a) < entryKey(b) ? -1 : 1).forEach(w => byEx.set(w.exercise, w));
+  lastSessionEntries = [...byEx.values()].slice(0, 10);
+  const doneToday = new Set(workouts.filter(w => w.date === today).map(w => w.exercise));
+  const label = daysAgoText(day) === 'yesterday' ? 'yesterday' : new Date(day + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  el.innerHTML = `<div class="ls-head">🔁 Repeat ${esc(label)}: tap one to fill the form</div><div class="ls-row">` +
+    lastSessionEntries.map((w, i) => `<button class="ls-chip${doneToday.has(w.exercise) ? ' done' : ''}" onclick="fillFrom(lastSessionEntries[${i}])">${doneToday.has(w.exercise) ? '✓ ' : ''}${icon(w.exercise)} ${esc(w.exercise)} <span>${(w.sets || 1) > 1 ? w.sets + '×' : ''}${w.amount}</span></button>`).join('') + `</div>`;
+}
 
 // ============================================
 // SAVE WORKOUT
