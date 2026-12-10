@@ -366,3 +366,33 @@ Autonomous engineering session: bugs, speed, save safety, tests. No new game sys
 **Left as decisions for later** (would change existing levels or the feel of the app)
 - XP per unit is uneven: 1 minute of a seconds-hold is 6 XP but 1 minute of plank is 3 XP, and running (5 XP/km) earns far less per minute than rowing (3 XP/min). Rebalancing would move existing skill levels up or down.
 - The viewport blocks pinch-zoom (user-scalable=no), and some labels are 7–9 px. Both are flagged by Lighthouse; changing them may affect the Realm's touch controls and the compact layout.
+
+## 2026-12-10 · Circuits upgrade + log shortcuts — cache pulse-v50
+
+### Circuits (circuit.js)
+- **New interval styles**, each with a "good for" line: Tabata (20s on / 10s off ×8, alternating a pair of moves; the next Tabata uses the next pair), EMOM (one move per minute, reps then rest for what is left), AMRAP (one timer for the cap; tap each move as you finish it, with undo; score = rounds + moves), 40/20 Burner, 30/30 Steady and Pyramid (work 20→50→20s).
+- **Goal circuits** (burn fat, strength, endurance, core) are built from your training style: bodyweight-only users get bodyweight moves. The list changes daily but stays the same all day, so Setup shows what you will do.
+- **Difficulty** (easy / normal / hard) scales work and rest (and the reps target for EMOM and AMRAP). Tabata stays 20/10.
+- **Warm-up** (6 × 20s) and **cool-down** (5 × 30s stretches) are optional. Warm-up time is not counted as workout time.
+- **Rest between rounds** can now be "none".
+- **How-to card** for the next move shows during Get ready, rests and round breaks (uses library.js `howToHtml`).
+- **Saved circuits**: name and save your own (moves, timing, difficulty), up to 12. Names are cleaned like custom exercises.
+- **End summary** compares with the last time you did the same circuit and gives a next-step tip, which is also shown on the Today card for a week.
+- **History and records**: Setup has a "History & records" section with the best score per circuit (AMRAP per time cap) and recent sessions. Beating your best shows a toast.
+- Choosing a style, goal or saved circuit brings its own timing. Going back to a normal circuit restores your own.
+- Timing stays deadline-based, and wake lock is unchanged.
+
+**Balance.** XP is unchanged: the same 1.25× circuit bonus applies to the logged workouts. History `rounds` feeds quests, the village and coin rewards. An AMRAP round can be a few seconds long, so an AMRAP records one reward round per 4 minutes worked; the raw score is kept separately in `score`. EMOM and Tabata rounds are 3–5 minutes, like a normal circuit round.
+
+**Save data.** `pulse-circuit-v1` keeps its shape. The new fields (`saved`, `hint`; `cfg.level/warm/cool/cap/goal/customName/stash`; history `fmt/name/level/cap/score`) are optional, and old saves load unchanged. History now keeps 200 entries (was 60).
+
+### Log form shortcuts (index.html)
+- The picker shows **⭐ Favourites** and **🕘 Recent** (last 8 moves) first when you are not searching.
+- **Repeat yesterday**: chips for each move from your last training day (before today) fill the form in one tap. Moves already done today are ticked.
+- **Same again** fills sets, amount and weight from last time. **☆ Favourite** pins a move (new key `pulse-favs-v1`). A first-time move says so. While editing an entry the shortcuts are hidden.
+- The coach's "Last: … Try …" line already shows last time, so this adds only the last weight next to it.
+
+### Tested
+- New `tests/circuit.test.js` (37 checks): old save compatibility, every style's timing, difficulty, warm-up/cool-down, deadline timing, saved circuits, records, the how-to card, the phone layout, and no errors or outside requests. It is part of `tests/run.sh`, and also passes in Pacific/Auckland.
+- `core.test.js` gained 9 checks for the log shortcuts. The full `tests/run.sh` passes.
+

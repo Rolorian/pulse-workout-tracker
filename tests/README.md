@@ -15,7 +15,8 @@ Or by hand:
 
 | File | What it covers |
 | --- | --- |
-| `core.test.js` | Streaks and rest days, custom-exercise lookups, paged History and search, achievements, rest and workout timers, and a render-speed budget on a 6,000-log history |
+| `core.test.js` | Streaks and rest days, custom-exercise lookups, paged History and search, achievements, rest and workout timers, log-form shortcuts (favourites, recent, repeat yesterday), and a render-speed budget on a 6,000-log history |
+| `circuit.test.js` | Circuit trainer: Tabata, EMOM, AMRAP, pyramid and other styles, difficulty, warm-up/cool-down, saved circuits, records, old circuit saves |
 | `foundation.test.js` | Home layout, the save safety layer (repair, storage full, restore), backups, precache list, Adventure navigation |
 | `offline.test.js` | Service worker install, booting and logging with no network, offline fallbacks |
 | `overhaul.test.js` | Pets, muscle map, coach notes, locked backups, accessibility labels, boss rematches, challenges, dungeons |
