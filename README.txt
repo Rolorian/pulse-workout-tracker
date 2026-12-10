@@ -23,6 +23,7 @@ FILES
 - icon-*.png, apple-touch-icon.png .. app icons
 - tests/ ................ Playwright test suites (not part of the app, never precached)
 - tools/ ................ art generators used during development
+- ios/ .................. native iPhone app shell, built with xtool (see ios/README.md)
 
 Includes:
 - Today dashboard, workout + rest timers (with end-of-rest alarm)

@@ -31,3 +31,10 @@ desktop.ini
 
 # Full backups
 pulse-full-backup-*
+
+# iOS app build output (ios/Web is copied from the web app by ios/sync-web.sh)
+ios/Web/
+ios/.build/
+ios/xtool/
+ios/.swiftpm/
+ios/Packages/

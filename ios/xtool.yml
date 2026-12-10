@@ -1,0 +1,7 @@
+version: 1
+bundleID: com.rolorian.pulse
+infoPath: Info.plist
+iconPath: Resources/AppIcon.png
+# The web app, copied here by ./sync-web.sh before every build
+resources:
+- Web

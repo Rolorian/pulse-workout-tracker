@@ -1,0 +1,25 @@
+# Checks the iOS app shell (ios/) still compiles. No signing: that happens on your PC with xtool.
+name: ios
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy web app
+        run: ios/sync-web.sh
+      - name: Build for iOS (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -scheme Pulse -destination 'generic/platform=iOS' \
+            -derivedDataPath .build/dd CODE_SIGNING_ALLOWED=NO build | tail -40
