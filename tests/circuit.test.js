@@ -181,7 +181,7 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   // --- a new personal best gets a toast
   const pb = await page.evaluate(() => new Promise((res) => {
     __cfg({ rounds: 4, level: 'normal' }); G._circuit.start(); __step(300); document.getElementById('cpSave').click();
-    setTimeout(() => res(document.body.textContent.includes('New best on Full Body Blast')), 1500);
+    const t0 = Date.now(); const poll = () => { const hit = document.body.textContent.includes('New best on Full Body Blast'); if (hit || Date.now() - t0 > 6000) res(hit); else setTimeout(poll, 100); }; setTimeout(poll, 1200); // the toast can queue behind others
   }));
   ok('beating your best on a circuit shows a record toast', pb);
 
