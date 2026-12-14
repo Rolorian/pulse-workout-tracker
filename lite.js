@@ -23,6 +23,7 @@
   // ---- header ----
   function renderTop() {
     $('#today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+    $('#gameLink').hidden = !settings.liteGameLink; // off by default: the game lives in Classic
     const s = getStreak(); $('#streak').textContent = s ? `🔥 ${s}` : '🔥 0'; $('#streak').setAttribute('aria-label', `Streak: ${s} day${s === 1 ? '' : 's'}`);
   }
 
@@ -115,19 +116,21 @@
     else $('#logBtn').textContent = `Log ${amountText(shown)}`;
     $('#holdBtn').hidden = !(cur.unit === 'seconds' || cur.unit === 'minutes'); renderHold();
   }
-  function bump(key, d) {
-    const step = key === 'sets' ? 1 : key === 'weight' ? ((cur.weight || 0) < 10 ? 1 : 2.5) : STEP[cur.unit] || 1;
+  // steppers and the numpad edit `o` (the set being logged, or a History entry being edited), then call `after`
+  function bump(o, key, d, after) {
+    const step = key === 'sets' ? 1 : key === 'weight' ? ((o.weight || 0) < 10 ? 1 : 2.5) : STEP[o.unit] || 1;
     const min = key === 'weight' ? 0 : key === 'sets' ? 1 : step;
-    cur[key] = Math.min(MAX[key](cur.unit), Math.max(min, round2((cur[key] || 0) + d * step)));
-    if (key === 'weight' && !cur.weight) cur.weight = null;
-    haptic('light'); renderLog();
+    o[key] = Math.min(MAX[key](o.unit), Math.max(min, round2((o[key] || 0) + d * step)));
+    if (key === 'weight' && !o.weight) o.weight = null;
+    haptic('light'); after();
+  }
+  function stepsClick(e, o, after) {
+    const s = e.target.closest('[data-step]'); if (s) return bump(o, s.dataset.step, Number(s.dataset.d), after);
+    const p = e.target.closest('[data-pad]'); if (p) return openPad(p.dataset.pad, o, after);
+    if (e.target.closest('#addW')) { o.showW = true; after(); }
   }
   $('#chips').onclick = (e) => { const c = e.target.closest('.chip'); if (!c) return; if (c.id === 'moreChip') openPicker(); else { pick(c.dataset.ex); haptic('light'); } };
-  $('#steps').onclick = (e) => {
-    const s = e.target.closest('[data-step]'); if (s) return bump(s.dataset.step, Number(s.dataset.d));
-    const p = e.target.closest('[data-pad]'); if (p) return openPad(p.dataset.pad);
-    if (e.target.closest('#addW')) { cur.showW = true; renderLog(); }
-  };
+  $('#steps').onclick = (e) => stepsClick(e, cur, renderLog);
 
   // Log the set: no confirm popups; a 5-second Undo instead, and a 🏆 note right on the card for a new best
   function logSet() {
@@ -156,13 +159,17 @@
   $('#logBtn').onclick = () => logSet();
 
   // ---- bottom numpad: exact numbers without the phone keyboard ----
-  let padKey = null, padBuf = '', lastFocus = null;
+  let padKey = null, padBuf = '', padObj = null, padAfter = null, lastFocus = null, padFocus = null;
   function sheetOpen(el) { lastFocus = document.activeElement; $('#scrim').hidden = false; el.hidden = false; }
-  function sheetClose() { ['#pad', '#picker'].forEach((s) => { $(s).hidden = true; }); $('#scrim').hidden = true; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
-  function openPad(key) {
-    padKey = key; padBuf = '';
-    $('#padLabel').textContent = key === 'sets' ? 'Sets' : key === 'weight' ? 'Weight (kg)' : (UNIT_LABEL[cur.unit] || 'Amount') + (cur.unit === 'reps' ? '' : ` (${cur.unit})`);
-    $('#padVal').textContent = String(cur[key] || 0); sheetOpen($('#pad')); $('#padDone').focus();
+  function sheetClose() { ['#pad', '#picker', '#edit'].forEach((s) => { $(s).hidden = true; }); $('#scrim').hidden = true; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
+  // the numpad can sit on top of the edit sheet: closing it goes back to that sheet
+  function closePad() { if ($('#edit').hidden) return sheetClose(); $('#pad').hidden = true; if (padFocus && padFocus.isConnected) padFocus.focus(); }
+  function openPad(key, o, after) {
+    padKey = key; padBuf = ''; padObj = o; padAfter = after; padFocus = document.activeElement;
+    $('#padLabel').textContent = key === 'sets' ? 'Sets' : key === 'weight' ? 'Weight (kg)' : (UNIT_LABEL[o.unit] || 'Amount') + (o.unit === 'reps' ? '' : ` (${o.unit})`);
+    $('#padVal').textContent = String(o[key] || 0);
+    if ($('#edit').hidden) sheetOpen($('#pad')); else $('#pad').hidden = false;
+    $('#padDone').focus();
   }
   $('#keys').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k || b.textContent;
@@ -170,16 +177,17 @@
     else if (k === '.') { if (padKey !== 'sets' && !padBuf.includes('.')) padBuf = (padBuf || '0') + '.'; }
     else if (padBuf.length < 6) padBuf = padBuf === '0' ? k : padBuf + k;
     const v = Number(padBuf);
-    if (padBuf && v > MAX[padKey](cur.unit)) { padBuf = padBuf.slice(0, -1); $('#padVal').classList.remove('shake'); void $('#padVal').offsetWidth; $('#padVal').classList.add('shake'); haptic('error'); }
+    if (padBuf && v > MAX[padKey](padObj.unit)) { padBuf = padBuf.slice(0, -1); $('#padVal').classList.remove('shake'); void $('#padVal').offsetWidth; $('#padVal').classList.add('shake'); haptic('error'); }
     $('#padVal').textContent = padBuf || '0'; haptic('light');
   };
   $('#padDone').onclick = () => {
     const v = Number(padBuf);
-    if (padBuf && isFinite(v)) { if (padKey === 'weight') cur.weight = v > 0 ? round2(v) : null; else if (v > 0) cur[padKey] = padKey === 'sets' ? Math.round(v) : round2(v); }
-    sheetClose(); renderLog();
+    if (padBuf && isFinite(v)) { if (padKey === 'weight') padObj.weight = v > 0 ? round2(v) : null; else if (v > 0) padObj[padKey] = padKey === 'sets' ? Math.round(v) : round2(v); }
+    closePad(); padAfter();
   };
-  $('#scrim').onclick = sheetClose;
-  addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if ($('#gSheet')) G.closeSheet(); else if (!$('#scrim').hidden) sheetClose(); });
+  const closeTop = () => { if (!$('#pad').hidden) closePad(); else sheetClose(); };
+  $('#scrim').onclick = closeTop;
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if ($('#gSheet')) G.closeSheet(); else if (!$('#scrim').hidden) closeTop(); });
 
   // ---- every exercise, searchable; type a new name to add your own ----
   function openPicker() { $('#pickQ').value = ''; renderPicker(); sheetOpen($('#picker')); }
@@ -291,8 +299,83 @@
   }
   $('#circOpen').onclick = openCircuits;
 
+  // ---- history: newest day first, 30 days at a time; tap an entry to edit or delete it ----
+  let histDays = 30;
+  const dayLabel = (k) => { const a = daysAgoText(k); return a === 'today' ? 'Today' : a === 'yesterday' ? 'Yesterday' : new Date(k + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: k.slice(0, 4) === todayKey().slice(0, 4) ? undefined : 'numeric' }); };
+  function renderHistory() {
+    const by = new Map(); workouts.forEach((w) => { if (!by.has(w.date)) by.set(w.date, []); by.get(w.date).push(w); });
+    const days = [...by.keys()].sort().reverse();
+    if (!days.length) { html($('#histList'), '<p class="empty">Your workouts will show here.</p>'); return; }
+    html($('#histList'), days.slice(0, histDays).map((d) => {
+      const list = by.get(d).sort((a, b) => entryKey(a) < entryKey(b) ? 1 : entryKey(a) > entryKey(b) ? -1 : b.id - a.id);
+      const n = list.reduce((a, w) => a + (w.sets || 1), 0);
+      return `<section class="day"><h3><span>${esc(dayLabel(d))}</span><span>${n} set${n === 1 ? '' : 's'}</span></h3><ul class="sets">` +
+        list.map((w) => `<li class="tap"><button type="button" class="ent" data-edit="${w.id}" aria-label="Edit ${esc(w.exercise)} ${esc(amountText(w))}">${icon(w.exercise)} <b>${esc(w.exercise)}</b> <span class="muted">${esc(amountText(w))}</span>${w.isPR ? '<span class="pb">🏆</span>' : ''}</button><span class="when">${esc(w.time || '')}</span></li>`).join('') + '</ul></section>';
+    }).join('') + (days.length > histDays ? `<button type="button" class="btn wide" id="histMore" style="margin-top:14px">Show older (${days.length - histDays} more days)</button>` : ''));
+  }
+  $('#histList').onclick = (e) => {
+    if (e.target.closest('#histMore')) { histDays += 60; renderHistory(); return; }
+    const b = e.target.closest('[data-edit]'); if (b) openEdit(Number(b.dataset.edit));
+  };
+  let ed = null;
+  function openEdit(id) {
+    const w = workouts.find((x) => x.id === id); if (!w) return;
+    ed = { id, unit: w.unit, amount: w.amount, sets: w.sets || 1, weight: w.weight || null, showW: w.unit === 'reps' };
+    $('#editTitle').textContent = `${icon(w.exercise)} ${w.exercise}`; $('#editSub').textContent = `${dayLabel(w.date)}${w.time ? ' · ' + w.time : ''}${w.notes ? ' · ' + w.notes : ''}`;
+    renderEdit(); sheetOpen($('#edit')); $('#editSave').focus();
+  }
+  function renderEdit() {
+    html($('#editSteps'), stepRow('amount', UNIT_LABEL[ed.unit] || 'Amount', ed.amount, { reps: '', minutes: 'min', seconds: 's', km: 'km' }[ed.unit] || '') + stepRow('sets', 'Sets', ed.sets, '') + (ed.unit === 'reps' ? stepRow('weight', 'Weight', ed.weight || 0, 'kg') : ''));
+  }
+  $('#editSteps').onclick = (e) => stepsClick(e, ed, renderEdit);
+  $('#editSave').onclick = () => {
+    const w = workouts.find((x) => x.id === ed.id); if (!w) return sheetClose();
+    const before = { amount: w.amount, sets: w.sets, weight: w.weight };
+    Object.assign(w, { amount: ed.amount, sets: ed.sets, weight: ed.unit === 'reps' ? ed.weight : null });
+    storeWorkouts(); sheetClose(); render(); haptic('light');
+    showToast(`Updated ${w.exercise}`, 'Undo', () => { Object.assign(w, before); storeWorkouts(); render(); }, 5000);
+  };
+  $('#editDel').onclick = () => { const id = ed.id; sheetClose(); remove(id); };
+
+  // ---- stats: this week against last week, 12 weeks of training days, streaks and recent bests ----
+  function bestStreak() {
+    const on = new Set(workouts.map((w) => w.date).concat(getRestDays())); const logged = new Set(workouts.map((w) => w.date));
+    let best = 0, run = 0; const first = [...logged].sort()[0]; if (!first) return 0;
+    for (let d = new Date(first + 'T12:00'), end = todayKey(); dateKey(d) <= end; d.setDate(d.getDate() + 1)) {
+      const k = dateKey(d);
+      if (logged.has(k)) best = Math.max(best, ++run); else if (!on.has(k)) run = 0; // rest days bridge, as in getStreak
+    }
+    return best;
+  }
+  function renderStats() {
+    const mon = mondayOf(new Date());
+    const wk = (i) => { const a = new Date(mon); a.setDate(a.getDate() - 7 * i); const b = new Date(a); b.setDate(b.getDate() + 7); return [dateKey(a), dateKey(b)]; };
+    const sum = ([a, b]) => { const l = workouts.filter((w) => w.date >= a && w.date < b); return { days: new Set(l.map((w) => w.date)).size, sets: l.reduce((s, w) => s + (w.sets || 1), 0), reps: l.reduce((s, w) => s + volIn(w, 'reps'), 0), mins: round2(l.reduce((s, w) => s + volIn(w, 'minutes'), 0)), km: round2(l.reduce((s, w) => s + volIn(w, 'km'), 0)) }; };
+    const now = sum(wk(0)), last = sum(wk(1));
+    const vs = (a, b) => b ? `<small>${a >= b ? '▲' : '▼'} last week ${b}</small>` : '<small>last week —</small>';
+    const weeks = Array.from({ length: 12 }, (_, i) => sum(wk(11 - i)).days);
+    const prs = []; const seen = new Set();
+    workouts.filter((w) => w.isPR).sort((a, b) => entryKey(a) < entryKey(b) ? 1 : -1).forEach((w) => { if (!seen.has(w.exercise) && prs.length < 8) { seen.add(w.exercise); prs.push(w); } });
+    html($('#statsBody'), `<h2 class="h">This week</h2><div class="tiles">` +
+      `<div class="tile"><b>${now.days}</b>days trained${vs(now.days, last.days)}</div><div class="tile"><b>${now.sets}</b>sets${vs(now.sets, last.sets)}</div>` +
+      `<div class="tile"><b>${Math.round(now.reps)}</b>reps${vs(Math.round(now.reps), Math.round(last.reps))}</div><div class="tile"><b>${now.km ? now.km + ' km' : now.mins + ' min'}</b>${now.km ? 'distance' : 'timed'}${vs(now.km || now.mins, last.km || last.mins)}</div></div>` +
+      `<h2 class="h">Days trained, last 12 weeks</h2><div class="weeks" role="img" aria-label="Days trained per week, oldest first: ${weeks.join(', ')}">${weeks.map((n, i) => `<div class="${i === 11 ? 'now' : ''}" style="height:${Math.round(n / 7 * 100)}%"></div>`).join('')}</div>` +
+      `<h2 class="h">Streak</h2><div class="tiles"><div class="tile"><b>${getStreak()}</b>days now</div><div class="tile"><b>${bestStreak()}</b>days best</div></div>` +
+      `<h2 class="h">Recent bests</h2>` + (prs.length ? `<ul class="sets">${prs.map((w) => `<li><div class="what">${icon(w.exercise)} <b>${esc(w.exercise)}</b> <span class="muted">${esc(amountText(w))}</span></div><span class="when">${esc(daysAgoText(w.date))}</span></li>`).join('')}</ul>` : '<p class="empty">Bests show here as you beat them.</p>'));
+  }
+
+  // ---- backups: the same full backup as Classic (backup.js); the file goes wherever you send it ----
+  window.markBackedUp = () => localStorage.setItem(BACKUP_KEY, String(Date.now())); // backup.js calls this after an export
+  $('#expFull').onclick = () => { G.backup.exportFull(); renderMore(); };
+  $('#expLocked').onclick = () => G.backup.exportLocked().then(renderMore);
+  $('#impBtn').onclick = () => $('#impFile').click();
+  $('#impFile').onchange = (e) => window.importData(e); // checks the file, asks before replacing anything, then reloads
+
   // ---- settings ----
   function renderMore() {
+    const lastBak = Number(localStorage.getItem(BACKUP_KEY) || 0);
+    $('#bakNote').textContent = (lastBak ? `Last export: ${daysAgoText(dateKey(new Date(lastBak)))}. ` : 'No export yet. ') + 'Everything is included: workouts, routines, Classic\'s hero and Realm.';
+    $('#tgGame').textContent = settings.liteGameLink ? 'On' : 'Off'; $('#tgGame').setAttribute('aria-pressed', String(!!settings.liteGameLink));
     document.querySelectorAll('#restSeg button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.s) === restLen())));
     [['#tgSound', 'sound'], ['#tgHaptics', 'haptics']].forEach(([id, k]) => { const on = settings[k] !== false; $(id).textContent = on ? 'On' : 'Off'; $(id).setAttribute('aria-pressed', String(on)); });
     $('#bakSub').textContent = G.mode.describe();
@@ -301,6 +384,7 @@
   $('#restSeg').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; settings.liteRest = Number(b.dataset.s); saveSettings(); haptic('light'); renderMore(); };
   $('#tgSound').onclick = () => { settings.sound = settings.sound === false; saveSettings(); renderMore(); };
   $('#tgHaptics').onclick = () => { settings.haptics = settings.haptics === false; saveSettings(); haptic('light'); renderMore(); };
+  $('#tgGame').onclick = () => { settings.liteGameLink = !settings.liteGameLink; saveSettings(); render(); };
   $('#toClassic').onclick = () => G.mode.switchTo('classic');
   $('#bakRestore').onclick = () => G.mode.restoreNewest();
 
@@ -317,6 +401,8 @@
   function render() {
     renderTop();
     if (tab === 'today') { renderSession(); renderLog(); renderToday(); }
+    if (tab === 'history') renderHistory();
+    if (tab === 'stats') renderStats();
     if (tab === 'more') renderMore();
   }
 
@@ -335,7 +421,7 @@
   }
 
   window.render = render; // circuit.js redraws through this
-  G.lite = { render, show, remove, smartChips, suggest, nudge, pick, logSet, startSession, endSession, openCircuits, get session() { return S; }, get cur() { return cur; }, get tab() { return tab; } };
+  G.lite = { render, show, remove, openEdit, bestStreak, smartChips, suggest, nudge, pick, logSet, startSession, endSession, openCircuits, get session() { return S; }, get cur() { return cur; }, get tab() { return tab; } };
   render();
   const msg = G.mode.arrivalMessage(); if (msg) showToast(msg, null, null, 6000);
   window.__liteUp = true;

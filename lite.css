@@ -108,3 +108,26 @@ small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top
 :root{--accent:#49e39a;--accent-grad:linear-gradient(135deg,#49e39a,#5aa8ff);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--orange:#ffb86b;--purple:#a78bfa}
 .cz-title{font-weight:900;font-size:18px}
 .ex-select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:12px;min-height:44px;padding:0 10px;font-size:16px}
+
+/* header shortcut to Classic's game (off by default) */
+.top-r{display:flex;align-items:center;gap:8px}
+.game{color:var(--muted);text-decoration:none;font-weight:700;font-size:14px;min-height:44px;display:flex;align-items:center;padding:0 6px}
+
+/* history */
+.day{margin-top:18px}
+.day h3{font-size:14px;color:var(--muted);margin:0 2px 6px;font-weight:700;display:flex;justify-content:space-between}
+.sets .ent{flex:1;min-width:0;background:none;border:0;text-align:left;min-height:44px;padding:0;font-size:16px}
+.sets li .when{color:var(--muted);font-size:13px;min-width:44px;text-align:right;padding-right:10px}
+.two{display:flex;gap:8px;margin-top:14px}.two .btn{flex:1;min-height:52px}
+#edit{z-index:45}
+
+/* stats */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.tile small{margin:0}
+.weeks{display:flex;align-items:flex-end;gap:4px;height:90px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px}
+.weeks div{flex:1;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px}
+.weeks div.now{background:var(--green)}
+.note{font-size:14px;margin:0 2px 10px}
+#tab-more .btn.wide{margin-bottom:8px;font-size:16px;min-height:52px}

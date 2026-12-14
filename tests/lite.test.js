@@ -5,11 +5,11 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext(Object.assign({}, devices['iPhone 13'], { timezoneId: process.env.PULSE_TZ || undefined }));
-  const errs = [], net = [], fails = [];
+  const errs = [], net = [], fails = [], dialogs = []; let dialogsOk = false; // Lite must not pop up dialogs, except where a test allows it
   const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? ' · ' + JSON.stringify(extra) : '')); if (!cond) fails.push(name); };
   const watch = (p) => {
     p.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/vibrate|favicon/i.test(m.text())) errs.push(m.text()); });
-    p.on('request', (r) => { if (!r.url().startsWith(URL)) net.push(r.url()); }); p.on('dialog', (d) => { errs.push('dialog: ' + d.message()); d.accept(); });
+    p.on('request', (r) => { if (!r.url().startsWith(URL)) net.push(r.url()); }); p.on('dialog', (d) => { if (!dialogsOk) errs.push('dialog: ' + d.message()); dialogs.push(d.message()); d.accept(); });
   };
   const page = await ctx.newPage(); watch(page);
   await page.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
@@ -180,6 +180,53 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   }));
   ok('circuit code is not loaded until Circuits is opened', !before);
   ok('a circuit runs and saves its moves into the shared log', circ.added >= 3 && circ.saved && circ.rows >= circ.added, circ);
+
+  // --- history: by day, newest first, 30 days a page; tap to edit (numpad works there too) or delete, both with Undo
+  await page.evaluate(() => { const W = []; let id = 1; for (let back = 70; back >= 1; back--) { const d = new Date(); d.setDate(d.getDate() - back); W.push({ id: id++, exercise: 'Squats', amount: 20, sets: 2, unit: 'reps', date: dateKey(d), time: '08:00' }); }
+    localStorage.setItem('pulse-workouts-v2', JSON.stringify(W)); localStorage.setItem('pulse-restdays-v1', '[]'); });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForFunction(() => window.__liteUp);
+  await page.tap('.bar button[data-tab="history"]');
+  const h1 = await page.evaluate(() => ({ days: document.querySelectorAll('#histList .day').length, first: document.querySelector('#histList h3').textContent, more: (document.getElementById('histMore') || {}).textContent }));
+  await page.tap('#histMore');
+  const h2 = await page.evaluate(() => document.querySelectorAll('#histList .day').length);
+  ok('History lists days newest first, 30 at a time, then older', h1.days === 30 && /Yesterday/.test(h1.first) && /40 more days/.test(h1.more) && h2 === 70, { h1, h2 });
+  await page.tap('#histList [data-edit]'); await page.tap('#editSteps [data-step="amount"][data-d="1"]');
+  await page.tap('#editSteps [data-pad="sets"]'); await page.tap('#keys button:text-is("4")');
+  const padOverEdit = await page.evaluate(() => !document.getElementById('pad').hidden && !document.getElementById('edit').hidden);
+  await page.tap('#padDone');
+  const stillEdit = await page.evaluate(() => !document.getElementById('edit').hidden && /4/.test(document.querySelector('#editSteps [data-pad="sets"]').textContent));
+  await page.tap('#editSave');
+  const e1 = await page.evaluate(() => { const w = workouts.find((x) => x.id === 70); return { a: w.amount, s: w.sets, saved: JSON.parse(localStorage.getItem('pulse-workouts-v2')).find((x) => x.id === 70).sets, toast: document.getElementById('toastMsg').textContent }; });
+  await page.tap('#toastBtn');
+  const e2 = await page.evaluate(() => { const w = workouts.find((x) => x.id === 70); return { a: w.amount, s: w.sets }; });
+  ok('editing an entry: steppers, numpad on top of the sheet, Save, Undo', padOverEdit && stillEdit && e1.a === 21 && e1.s === 4 && e1.saved === 4 && /Updated Squats/.test(e1.toast) && e2.a === 20 && e2.s === 2, { padOverEdit, stillEdit, e1, e2 });
+  await page.tap('#histList [data-edit]'); await page.tap('#editDel');
+  const d1 = await page.evaluate(() => workouts.length); await page.tap('#toastBtn'); const d2 = await page.evaluate(() => workouts.length);
+  ok('delete from the edit sheet, with Undo', d1 === 69 && d2 === 70, { d1, d2 });
+
+  // --- stats
+  await page.tap('.bar button[data-tab="stats"]');
+  const st = await page.evaluate(() => ({ text: document.getElementById('statsBody').textContent, bars: document.querySelectorAll('.weeks div').length, best: G.lite.bestStreak() }));
+  ok('Stats shows this week, 12 weeks of bars and the streaks', /This week/i.test(st.text) && st.bars === 12 && st.best === 70 && /70days best/.test(st.text) && /70days now/.test(st.text), { best: st.best, bars: st.bars });
+
+  // --- backups: export the full backup, import it back (the one place a confirm is right: it replaces everything)
+  await page.tap('.bar button[data-tab="more"]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.tap('#expFull')]);
+  const file = await dl.path(); const body = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+  ok('Export saves a full backup and notes when', body.kind === 'full-backup' && JSON.parse(body.keys['pulse-workouts-v2']).length === 70 && await page.evaluate(() => /Last export: today/.test(document.getElementById('bakNote').textContent)), dl.suggestedFilename());
+  await page.evaluate(() => { workouts.length = 3; storeWorkouts(); });
+  dialogsOk = true;
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.tap('#impBtn')]);
+  await Promise.all([page.waitForNavigation(), fc.setFiles(file)]); await page.waitForFunction(() => window.__liteUp);
+  dialogsOk = false;
+  ok('Import puts the backup back after asking once', await page.evaluate(() => workouts.length === 70 && /lite\.html/.test(location.pathname)) && dialogs.some((m) => /Restore full backup/.test(m)), dialogs);
+
+  // --- the game stays out of Lite: no link unless you turn it on
+  const g0 = await page.evaluate(() => document.getElementById('gameLink').hidden);
+  await page.tap('.bar button[data-tab="more"]'); await page.tap('#tgGame');
+  const g1 = await page.evaluate(() => ({ hidden: document.getElementById('gameLink').hidden, href: document.getElementById('gameLink').getAttribute('href') }));
+  await page.tap('#tgGame');
+  ok('the game link is off by default and opens Classic when turned on', g0 && !g1.hidden && g1.href === 'index.html?classic', g1);
 
   ok('no console errors', errs.length === 0, errs.slice(0, 5)); ok('no outside requests', net.length === 0, net.slice(0, 5));
   await b.close(); console.log(fails.length ? '\n' + fails.length + ' FAILED' : '\nALL PASSED'); process.exit(fails.length ? 1 : 0);

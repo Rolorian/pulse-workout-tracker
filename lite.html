@@ -32,7 +32,7 @@
 <body>
 <header class="top">
   <div><h1>Pulse</h1><div class="sub" id="today"></div></div>
-  <div class="streak" id="streak" aria-label="Streak"></div>
+  <div class="top-r"><a class="game" id="gameLink" href="index.html?classic" hidden>🎮 Realm</a><div class="streak" id="streak" aria-label="Streak"></div></div>
 </header>
 
 <main>
@@ -54,13 +54,28 @@
     <ul class="sets" id="todayList" aria-live="polite"></ul>
   </section>
 
+  <section id="tab-history" class="tab" aria-label="History" hidden>
+    <div id="histList"></div>
+  </section>
+
+  <section id="tab-stats" class="tab" aria-label="Stats" hidden>
+    <div id="statsBody"></div>
+  </section>
+
   <section id="tab-more" class="tab" aria-label="More" hidden>
+    <h2 class="h">Backups</h2>
+    <p class="muted note" id="bakNote"></p>
+    <button type="button" class="btn wide" id="expFull">📤 Export full backup</button>
+    <button type="button" class="btn wide" id="expLocked">🔒 Export with a password</button>
+    <button type="button" class="btn wide" id="impBtn">📥 Import a backup</button>
+    <input type="file" id="impFile" accept=".json,application/json" hidden>
     <h2 class="h">Settings</h2>
     <div class="row"><div><b>🎮 Pulse Classic</b><small>The full app: Realm, loot, rivals, pets and the rest. Same workouts.</small></div>
       <button type="button" class="btn" id="toClassic">Switch</button></div>
     <div class="row"><div><b>⏱ Rest between sets</b><small>Starts by itself after each set in a session.</small><div class="seg" id="restSeg" role="group" aria-label="Rest length"><button type="button" data-s="60">1:00</button><button type="button" data-s="90">1:30</button><button type="button" data-s="120">2:00</button><button type="button" data-s="180">3:00</button></div></div></div>
     <div class="row"><div><b>🔊 Sounds</b><small>Rest-over beep and circuit cues.</small></div><button type="button" class="btn" id="tgSound" aria-pressed="true"></button></div>
     <div class="row"><div><b>📳 Haptics</b><small>A tap you can feel when you log.</small></div><button type="button" class="btn" id="tgHaptics" aria-pressed="true"></button></div>
+    <div class="row"><div><b>🎮 Game link on Today</b><small>A shortcut to Classic's Realm, loot and rivals. Off keeps Today clean.</small></div><button type="button" class="btn" id="tgGame" aria-pressed="false"></button></div>
     <div class="row"><div><b>🗂️ Switch backups</b><small id="bakSub"></small></div>
       <button type="button" class="btn" id="bakRestore">Restore</button></div>
   </section>
@@ -68,6 +83,8 @@
 
 <nav class="bar" aria-label="Sections">
   <button type="button" data-tab="today" class="on" aria-current="page"><span aria-hidden="true">●</span>Today</button>
+  <button type="button" data-tab="history"><span aria-hidden="true">☰</span>History</button>
+  <button type="button" data-tab="stats"><span aria-hidden="true">▤</span>Stats</button>
   <button type="button" data-tab="more"><span aria-hidden="true">⋯</span>More</button>
 </nav>
 
@@ -76,6 +93,11 @@
   <div class="pad-top"><span id="padLabel"></span><output id="padVal" aria-live="polite"></output></div>
   <div class="keys" id="keys"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">4</button><button type="button">5</button><button type="button">6</button><button type="button">7</button><button type="button">8</button><button type="button">9</button><button type="button" data-k=".">.</button><button type="button">0</button><button type="button" data-k="del" aria-label="Delete last digit">⌫</button></div>
   <button type="button" class="btn go wide" id="padDone">Done</button>
+</div>
+<div class="sheet" id="edit" role="dialog" aria-modal="true" aria-labelledby="editTitle" hidden>
+  <div class="lc-head"><b id="editTitle"></b><small id="editSub"></small></div>
+  <div id="editSteps"></div>
+  <div class="two"><button type="button" class="btn" id="editDel">Delete</button><button type="button" class="btn go" id="editSave">Save</button></div>
 </div>
 <div class="sheet tall" id="picker" role="dialog" aria-modal="true" aria-label="Choose an exercise" hidden>
   <div class="pick-top"><input type="search" id="pickQ" placeholder="Search, or type a new exercise" autocomplete="off" aria-label="Search exercises"><button type="button" class="btn" id="pickClose">Close</button></div>
