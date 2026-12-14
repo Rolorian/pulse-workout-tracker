@@ -13,16 +13,15 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   };
   const page = await ctx.newPage(); watch(page);
   await page.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
-  const at = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
   // --- Classic stays the default
   await page.goto(URL + '/index.html', { waitUntil: 'networkidle' });
-  await page.evaluate((days) => {
-    localStorage.clear();
+  await page.evaluate((backs) => {
+    localStorage.clear(); const days = backs.map((b) => { const d = new Date(); d.setDate(d.getDate() - b); return dateKey(d); }); // the browser's own time zone
     const W = []; let id = 1;
     days.forEach((d, i) => { W.push({ id: id++, exercise: 'Press-ups', amount: 10 + i, sets: 3, unit: 'reps', date: d, time: '07:30' }); W.push({ id: id++, exercise: 'Squats', amount: 20, sets: 2, unit: 'reps', date: d, time: '07:40' }); });
     localStorage.setItem('pulse-workouts-v2', JSON.stringify(W));
-  }, [at(3), at(2), at(1), at(0)]);
+  }, [3, 2, 1, 0]);
   await page.reload({ waitUntil: 'networkidle' });
   ok('Classic is the default', await page.evaluate(() => location.pathname.endsWith('/index.html') && typeof G.processNewWorkouts === 'function' && G.mode.get() === 'classic'));
 
@@ -84,6 +83,59 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   await p3.goto(URL + '/lite.html'); await p3.waitForURL(/index\.html\?classic/); await p3.waitForSelector('#modeNote');
   ok('if a Lite file is missing, Classic opens and names it', /lite\.js did not load/.test(await p3.textContent('#modeNote')));
   await ctx3.close();
+
+  // --- logging: smart chips know the weekday and hour, last session is prefilled and nudged up, 2 taps log a set
+  await page.goto(URL + '/lite.html', { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    localStorage.clear(); const W = []; let id = 1; const now = new Date(); const hhmm = now.toTimeString().slice(0, 5);
+    const day = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return dateKey(d); };
+    [7, 14, 21].forEach((back) => W.push({ id: id++, exercise: 'Bench press', amount: 10, sets: 3, unit: 'reps', weight: 40, date: day(back), time: hhmm }));
+    [1, 2, 3, 4, 5, 6, 8, 9, 10, 11].forEach((back) => W.push({ id: id++, exercise: 'Rows', amount: 10, sets: 3, unit: 'reps', weight: 50, date: day(back), time: String((now.getHours() + 6) % 24).padStart(2, '0') + ':00' }));
+    W.push({ id: id++, exercise: 'Plank', amount: 45, sets: 1, unit: 'seconds', date: day(2), time: '06:00' });
+    localStorage.setItem('pulse-workouts-v2', JSON.stringify(W));
+  });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForFunction(() => window.__liteUp);
+  const chips = await page.evaluate(() => ({ chips: [...document.querySelectorAll('#chips .chip:not(.more)')].map((c) => c.dataset.ex), on: document.querySelector('#chips [aria-pressed="true"]').dataset.ex, hint: document.getElementById('exHint').textContent, btn: document.getElementById('logBtn').textContent }));
+  ok('the first chip is what you do on this weekday at this hour', chips.chips[0] === 'Bench press' && chips.on === 'Bench press' && chips.chips.includes('Rows') && chips.chips.includes('Plank'), chips);
+  ok('last session is prefilled and reps nudged up by one', /Last: 3 × 10 · 40 kg/.test(chips.hint) && chips.btn === 'Log 3 × 11 · 40 kg', chips);
+  await page.tap('[data-ex="Rows"]'); await page.tap('#logBtn'); // two taps
+  const two = await page.evaluate(() => { const w = workouts[workouts.length - 1]; return { ex: w.exercise, a: w.amount, s: w.sets, kg: w.weight, via: w.via, date: w.date === todayKey(), saved: JSON.parse(localStorage.getItem('pulse-workouts-v2')).length, row: document.querySelector('#todayList li').textContent, toast: document.getElementById('toastMsg').textContent }; });
+  ok('two taps log a set: chip, then Log', two.ex === 'Rows' && two.a === 11 && two.s === 3 && two.kg === 50 && two.via === 'lite' && two.date && two.saved === 15 && /Rows/.test(two.row) && /Logged Rows/.test(two.toast), two);
+  ok('after a set, the same set is ready again (no nudge mid-session)', await page.evaluate(() => document.getElementById('logBtn').textContent === 'Log 3 × 11 · 50 kg' && /Same again/.test(document.getElementById('exHint').textContent)));
+  const nud = await page.evaluate(() => [G.lite.nudge({ unit: 'reps', amount: 12, sets: 3, weight: 40 }), G.lite.nudge({ unit: 'reps', amount: 25, sets: 1 }), G.lite.nudge({ unit: 'seconds', amount: 45 }), G.lite.nudge({ unit: 'km', amount: 5 })]);
+  ok('nudges: 12 reps moves the weight up, bodyweight +2, holds +5 s, distance stays', nud[0].weight === 42.5 && nud[0].amount === 8 && nud[1].amount === 27 && nud[2].amount === 50 && nud[3].amount === 5, nud);
+  await page.tap('#toastBtn');
+  ok('Undo removes the set just logged', await page.evaluate(() => workouts.length === 14 && JSON.parse(localStorage.getItem('pulse-workouts-v2')).length === 14 && !document.querySelector('#todayList li:not(.empty)')));
+
+  // --- steppers and the bottom numpad: no phone keyboard; impossible numbers are refused
+  await page.tap('[data-ex="Bench press"]'); await page.tap('[data-step="amount"][data-d="1"]');
+  const st1 = await page.evaluate(() => G.lite.cur.amount);
+  await page.tap('[data-pad="amount"]');
+  for (const k of ['2', '0']) await page.tap(`#keys button:text-is("${k}")`);
+  const padOpen = await page.evaluate(() => ({ shown: !document.getElementById('pad').hidden, val: document.getElementById('padVal').textContent, focus: document.activeElement.tagName, inputs: document.querySelectorAll('#pad input').length, kh: Math.min(...[...document.querySelectorAll('#keys button')].map((k) => k.getBoundingClientRect().height)) }));
+  await page.tap('#padDone');
+  await page.tap('[data-pad="weight"]'); for (const k of ['9', '9', '9']) await page.tap(`#keys button:text-is("${k}")`);
+  const big = await page.evaluate(() => document.getElementById('padVal').textContent); await page.tap('#padDone');
+  const st2 = await page.evaluate(() => ({ a: G.lite.cur.amount, kg: G.lite.cur.weight, pad: document.getElementById('pad').hidden }));
+  ok('steppers step by one and the numpad types an exact number', st1 === 12 && padOpen.shown && padOpen.val === '20' && padOpen.inputs === 0 && padOpen.focus !== 'INPUT' && st2.a === 20 && st2.pad, { st1, padOpen, st2 });
+  ok('the numpad refuses a weight over 500 kg', big === '99' && st2.kg === 99, { big, st2 });
+  const stepSize = await page.evaluate(() => { const r = document.querySelector('[data-step="amount"]').getBoundingClientRect(); return { w: r.width, h: r.height }; }); stepSize.kh = padOpen.kh;
+  ok('steppers and keys are thumb-sized (44 px or more)', stepSize.w >= 44 && stepSize.h >= 44 && stepSize.kh >= 44, stepSize);
+
+  // --- a new best shows right on the card, not in a popup
+  await page.tap('#logBtn');
+  const pb = await page.evaluate(() => ({ note: document.getElementById('pbNote').hidden ? '' : document.getElementById('pbNote').textContent, row: document.querySelector('#todayList li').textContent }));
+  ok('a personal best is called out inline', /New best: 20 reps \(was 10\)/.test(pb.note) && /PB/.test(pb.row), pb);
+
+  // --- every exercise is one search away, and a new one can be added there
+  await page.tap('#moreChip'); await page.fill('#pickQ', 'Sled push');
+  await page.tap('[data-new="seconds"]');
+  const cust = await page.evaluate(() => ({ cur: G.lite.cur.ex, unit: G.lite.cur.unit, saved: getCustoms().some((c) => c.name === 'Sled push' && c.unit === 'seconds'), sheet: document.getElementById('picker').hidden, lab: document.querySelector('.step .lab').textContent }));
+  ok('a new exercise can be added from the picker', cust.cur === 'Sled push' && cust.unit === 'seconds' && cust.saved && cust.sheet && cust.lab === 'Seconds', cust);
+  await page.tap('#moreChip'); await page.fill('#pickQ', 'pull');
+  const found = await page.evaluate(() => [...document.querySelectorAll('#pickList [data-ex]')].map((b) => b.dataset.ex));
+  await page.keyboard.press('Escape');
+  ok('the picker searches every exercise; Escape closes it', found.includes('Pull-ups') && await page.evaluate(() => document.getElementById('picker').hidden), found);
 
   ok('no console errors', errs.length === 0, errs.slice(0, 5)); ok('no outside requests', net.length === 0, net.slice(0, 5));
   await b.close(); console.log(fails.length ? '\n' + fails.length + ' FAILED' : '\nALL PASSED'); process.exit(fails.length ? 1 : 0);

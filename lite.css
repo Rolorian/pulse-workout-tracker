@@ -41,8 +41,48 @@ small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top
 .bar button.on{color:var(--text)}
 
 /* toast: 5-second Undo instead of confirm popups */
-.toast{position:fixed;left:12px;right:12px;bottom:calc(var(--safe-b) + 70px);display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px;min-height:56px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(160%);transition:transform .2s ease;visibility:hidden}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(var(--safe-b) + 70px);display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px;min-height:56px;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(160%);transition:transform .2s ease;visibility:hidden}
 .toast.show{transform:none;visibility:visible}
 .toast span{flex:1;font-weight:600;font-size:15px}
 .toast button{background:var(--green);color:#04130b;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:800}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* smart exercise chips */
+.chips{display:flex;gap:8px;overflow-x:auto;margin:14px -14px 10px;padding:2px 14px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 14px;font-weight:700;font-size:15px;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.chip.more{color:var(--blue)}
+
+/* log card: steppers */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.lc-head b{font-size:20px}
+.lc-head small{min-height:1.3em}
+.step{display:flex;align-items:center;gap:8px;margin-top:12px}
+.step .lab{flex:1;font-weight:700;color:var(--muted);font-size:14px}
+.step button{min-width:56px;min-height:56px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);font-size:24px;font-weight:700}
+.step .val{min-width:92px;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.step .val small{display:inline;font-size:13px;margin-left:3px}
+.addw{background:none;border:0;color:var(--blue);font-weight:700;min-height:44px;padding:0;margin-top:6px}
+.pbnote{margin-top:12px;background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.4);color:var(--gold);border-radius:12px;padding:10px 12px;font-weight:800}
+#logBtn{margin-top:14px}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.shake{animation:shake .2s 2}
+
+/* bottom sheets: numpad and exercise picker */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--panel);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:14px 14px calc(var(--safe-b) + 14px)}
+.sheet.tall{top:calc(var(--safe-t) + 40px);display:flex;flex-direction:column}
+.sheet.tall[hidden]{display:none}
+.pad-top{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px 10px}
+.pad-top span{color:var(--muted);font-weight:700}
+.pad-top output{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;min-height:42px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.keys button{min-height:58px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);font-size:24px;font-weight:700}
+.pick-top{display:flex;gap:8px}
+.pick-top input{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:0 12px;font-size:16px}
+.pick-list{overflow-y:auto;margin-top:10px;flex:1}
+.pick-list button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-bottom:1px solid var(--line);min-height:52px;text-align:left;font-size:16px}
+.pick-list button small{margin-left:auto}
+.pick-list .units{display:flex;gap:8px;padding:10px 0}
+.pick-list .units button{border:1px solid var(--line);border-radius:12px;justify-content:center;background:var(--panel2)}

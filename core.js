@@ -381,7 +381,7 @@ function prCheck(name, unit, amount, weight) {
   });
   const new1RM = est1RM({ unit, amount, weight });
   const weightPR = new1RM > 0 && prev1RM > 0 && new1RM > prev1RM + 1e-9;
-  return { isPR: !has || amount > prevBest || weightPR, weightPR, new1RM, prevBest };
+  return { isPR: !has || amount > prevBest || weightPR, weightPR, new1RM, prevBest, first: !has };
 }
 // Add one workout (not saved yet: call storeWorkouts or persist). Returns the stored entry.
 function addWorkout(f) {

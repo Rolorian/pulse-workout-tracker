@@ -37,6 +37,13 @@
 
 <main>
   <section id="tab-today" class="tab on" aria-label="Today">
+    <div class="chips" id="chips" aria-label="Suggested exercises"></div>
+    <div class="card" id="logCard">
+      <div class="lc-head"><b id="exName"></b><small id="exHint"></small></div>
+      <div id="steps"></div>
+      <div class="pbnote" id="pbNote" role="status" hidden></div>
+      <button type="button" class="btn go wide" id="logBtn">Log</button>
+    </div>
     <h2 class="h">Today</h2>
     <ul class="sets" id="todayList" aria-live="polite"></ul>
   </section>
@@ -54,6 +61,17 @@
   <button type="button" data-tab="today" class="on" aria-current="page"><span aria-hidden="true">●</span>Today</button>
   <button type="button" data-tab="more"><span aria-hidden="true">⋯</span>More</button>
 </nav>
+
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="pad" role="dialog" aria-modal="true" aria-labelledby="padLabel" hidden>
+  <div class="pad-top"><span id="padLabel"></span><output id="padVal" aria-live="polite"></output></div>
+  <div class="keys" id="keys"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">4</button><button type="button">5</button><button type="button">6</button><button type="button">7</button><button type="button">8</button><button type="button">9</button><button type="button" data-k=".">.</button><button type="button">0</button><button type="button" data-k="del" aria-label="Delete last digit">⌫</button></div>
+  <button type="button" class="btn go wide" id="padDone">Done</button>
+</div>
+<div class="sheet tall" id="picker" role="dialog" aria-modal="true" aria-label="Choose an exercise" hidden>
+  <div class="pick-top"><input type="search" id="pickQ" placeholder="Search, or type a new exercise" autocomplete="off" aria-label="Search exercises"><button type="button" class="btn" id="pickClose">Close</button></div>
+  <div id="pickList" class="pick-list"></div>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastBtn"></button></div>
 
