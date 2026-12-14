@@ -382,7 +382,10 @@
       }
       G.emit && G.emit('workout', w);
     });
-    S.seen = [...seen].slice(-6000);
+    // Keep every id still in the log (a fixed 6,000 window forgot the oldest ones past 6,000 workouts and paid them again on
+    // every save), plus the last 1,000 deleted ones so delete + Undo can't pay twice. Workouts logged in Pulse Lite land here too.
+    const live = new Set(workouts.map((w) => w.id));
+    S.seen = [...live].concat([...seen].filter((id) => !live.has(id)).slice(-1000));
     if (coinsTotal || drops.length) G.reward({ coins: coinsTotal, items: drops }, { label: '💪', el: document.getElementById('fab') || document.querySelector('.bottom button') });
     else save();
     if (d.coins >= coinCap() && !d.capWarned) { d.capWarned = true; save(); setTimeout(() => showToast('🪙 Daily training coin cap reached — quests, battles & events still pay out!', null, null, 5000), 3800); }

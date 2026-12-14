@@ -210,6 +210,19 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   const budget = Number(process.env.PULSE_PERF_BUDGET_MS) || 200;
   ok('render() on 6,000 logs is under ' + budget + ' ms', big.ms < budget, big.ms);
 
+  // --- payouts past 6,000 workouts: each workout pays once, a Lite entry is paid when Classic next runs, delete + Undo pays nothing
+  const pay = await page.evaluate(() => {
+    let n = 0; G.on('workout', () => n++);
+    for (let i = 0; i < 600; i++) addWorkout({ exercise: 'Squats', amount: 10, unit: 'reps', date: workouts[i].date, time: '07:00' });
+    const S = G.state(); S.seen = workouts.map((w) => w.id); S.fresh = false;
+    addWorkout({ exercise: 'Squats', amount: 11, unit: 'reps', via: 'lite' }); storeWorkouts(); reloadWorkouts(); // as Lite saves it, as Classic reads it
+    G.processNewWorkouts(); const first = n;
+    G.processNewWorkouts(); G.processNewWorkouts();
+    const last = workouts.pop(); G.processNewWorkouts(); workouts.push(last); G.processNewWorkouts();
+    return { total: workouts.length, first, again: n - first, seen: S.seen.length };
+  });
+  ok('payouts past 6,000 workouts: Lite entry paid once, no repeats, delete + Undo pays nothing', pay.total > 6500 && pay.first === 1 && pay.again === 0, pay);
+
   // --- timers. Time is moved by shifting Date.now (the timers are deadline based); ticks are run by hand.
   await page.evaluate(() => { const real = Date.now.bind(Date); window.__off = 0; Date.now = () => real() + window.__off; G.nav && G.nav('goals'); });
   const skip = (ms) => page.evaluate((ms) => { window.__off += ms; if (restInterval) restTick(); updateWorkoutTimerDisplay(); }, ms);
