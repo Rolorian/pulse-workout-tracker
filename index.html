@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* Lite or Classic, decided before anything heavy loads (mode.js). ?classic always opens Classic.
+   plaintext stops the rest of this page parsing, so none of Classic's scripts run on the way to Lite. */
+try { if (localStorage.getItem('pulse-mode-v1') === 'lite' && !/[?&]classic(=|&|$)/.test(location.search)) { location.replace('lite.html' + location.search + location.hash); document.write('<plaintext style="display:none">'); } } catch (e) { /* storage blocked: stay in Classic */ }</script>
 <!-- Privacy lock: the app may only load its own files and talk to the weather service. No third party (including vendored code) can send data anywhere else. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
@@ -736,6 +739,15 @@ input.field-bad,select.field-bad,input.field-bad:focus,select.field-bad:focus{bo
 <div class="sheet">
 <button class="close" onclick="closeSettings()">✕</button>
 <h2>⚙️ Settings & Backup</h2>
+
+<div class="set-row">
+<div><div class="set-name">⚡ Pulse Lite</div><div class="set-sub">The fast, simple logger. Same workouts; switch back any time.</div></div>
+<button class="set-btn" type="button" id="toLiteBtn" onclick="G.mode.switchTo('lite')">Switch</button>
+</div>
+<div class="set-row">
+<div><div class="set-name">🗂️ Switch backups</div><div class="set-sub" id="switchBakSub">One is saved each time you switch between Lite and Classic.</div></div>
+<button class="set-btn" type="button" id="switchBakBtn" onclick="G.mode.restoreNewest()">Restore</button>
+</div>
 
 <div class="set-row">
 <div><div class="set-name">🔊 Sounds</div><div class="set-sub">Level-up & achievement jingles</div></div>
@@ -4064,6 +4076,7 @@ setTimeout(checkAchievementsAndLevels, 500);
 <script src="boot.js"></script>
 <script src="ux.js"></script>
 <script src="backup.js"></script>
+<script src="mode.js"></script>
 <script src="coach.js"></script>
 <script src="coach2.js"></script>
 <script src="restrun.js"></script>

@@ -1,7 +1,7 @@
 /* Pulse Workout Tracker — service worker
    Cache-first for the app shell so it loads instantly and fully offline.
    Bump CACHE on every release so clients pick up the new files. */
-const CACHE = 'pulse-v51';
+const CACHE = 'pulse-v52';
 const SHELL = [
   './',
   './index.html',
@@ -53,6 +53,10 @@ const SHELL = [
   './goals.js',
   './safestore.js',
   './core.js',
+  './mode.js',
+  './lite.html',
+  './lite.js',
+  './lite.css',
   './a11y.js',
   './coach2.js',
   './petsprites.js',

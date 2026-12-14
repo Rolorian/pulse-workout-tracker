@@ -1,0 +1,48 @@
+/* Pulse Lite — one small stylesheet. Dark, quiet, thumb-sized (every control is at least 44 px). */
+:root{--bg:#05080c;--panel:#0d131a;--panel2:#141d27;--line:#1f2a36;--text:#eef3f8;--muted:#8a97a6;--green:#49e39a;--blue:#5aa8ff;--gold:#f5c542;--red:#ff6b7a;--r:16px;
+  --safe-b:env(safe-area-inset-bottom);--safe-t:env(safe-area-inset-top)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;padding:calc(var(--safe-t) + 10px) 14px calc(var(--safe-b) + 84px);overscroll-behavior-y:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+h1{margin:0;font-size:22px;letter-spacing:-.02em}
+.h{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 2px 8px;font-weight:700}
+small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:2px}
+.muted{color:var(--muted)}
+
+/* header */
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sub{color:var(--muted);font-size:14px}
+.streak{font-weight:800;font-size:15px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:8px 12px;min-height:40px;display:flex;align-items:center}
+
+/* rows and buttons */
+.row{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:8px}
+.row>div{flex:1;min-width:0}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px;font-weight:700}
+.btn:disabled{opacity:.45}
+.btn.go{background:var(--green);border-color:var(--green);color:#04130b}
+.btn.wide{width:100%;min-height:56px;font-size:18px;border-radius:var(--r)}
+
+/* today's sets */
+.sets{list-style:none;margin:0;padding:0}
+.sets li{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 4px 4px 14px;margin-bottom:6px;min-height:52px}
+.sets .what{flex:1;min-width:0}
+.sets .what b{font-weight:700}
+.sets .pb{color:var(--gold);font-weight:800;font-size:13px;margin-left:6px}
+.sets .del{background:none;border:0;color:var(--muted);min-width:44px;min-height:44px;font-size:18px;border-radius:12px}
+.empty{color:var(--muted);text-align:center;padding:18px 8px;border:1px dashed var(--line);border-radius:14px}
+
+/* bottom bar */
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(5,8,12,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:var(--safe-b);z-index:20}
+.bar button{flex:1;background:none;border:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:700;color:var(--muted)}
+.bar button span{font-size:18px;line-height:1}
+.bar button.on{color:var(--text)}
+
+/* toast: 5-second Undo instead of confirm popups */
+.toast{position:fixed;left:12px;right:12px;bottom:calc(var(--safe-b) + 70px);display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px;min-height:56px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(160%);transition:transform .2s ease;visibility:hidden}
+.toast.show{transform:none;visibility:visible}
+.toast span{flex:1;font-weight:600;font-size:15px}
+.toast button{background:var(--green);color:#04130b;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:800}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
