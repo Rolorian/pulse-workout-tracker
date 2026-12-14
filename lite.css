@@ -41,7 +41,7 @@ small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top
 .bar button.on{color:var(--text)}
 
 /* toast: 5-second Undo instead of confirm popups */
-.toast{position:fixed;left:12px;right:12px;bottom:calc(var(--safe-b) + 70px);display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px;min-height:56px;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(160%);transition:transform .2s ease;visibility:hidden}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(var(--safe-b) + 134px);display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px;min-height:56px;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(160%);transition:transform .2s ease;visibility:hidden}
 .toast.show{transform:none;visibility:visible}
 .toast span{flex:1;font-weight:600;font-size:15px}
 .toast button{background:var(--green);color:#04130b;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:800}
@@ -65,7 +65,7 @@ small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top
 .step .val small{display:inline;font-size:13px;margin-left:3px}
 .addw{background:none;border:0;color:var(--blue);font-weight:700;min-height:44px;padding:0;margin-top:6px}
 .pbnote{margin-top:12px;background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.4);color:var(--gold);border-radius:12px;padding:10px 12px;font-weight:800}
-#logBtn{margin-top:14px}
+#logBtn{margin-top:14px;position:sticky;bottom:calc(var(--safe-b) + 66px);z-index:5;box-shadow:0 -10px 24px var(--panel)} /* always in thumb reach */
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .shake{animation:shake .2s 2}
 
@@ -86,3 +86,25 @@ small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top
 .pick-list button small{margin-left:auto}
 .pick-list .units{display:flex;gap:8px;padding:10px 0}
 .pick-list .units button{border:1px solid var(--line);border-radius:12px;justify-content:center;background:var(--panel2)}
+
+/* session: quick start, live clock, rest timer */
+.sess{margin-top:14px}
+.quick{display:flex;gap:8px}.quick .btn{flex:1}
+.live{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 14px}
+.live #sessClock{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.live .muted{flex:1}
+.rest{position:relative;overflow:hidden;display:flex;align-items:center;gap:6px;margin-top:8px;background:var(--panel2);border:1px solid var(--blue);border-radius:14px;padding:6px 6px 6px 14px}
+.rest b{flex:1;font-size:22px;font-variant-numeric:tabular-nums;position:relative}
+.rest .btn{position:relative;padding:0 12px}
+.rest-bar{position:absolute;left:0;top:0;bottom:0;background:rgba(90,168,255,.16);transition:width .25s linear}
+.rest.done{border-color:var(--green)}.rest.done .rest-bar{background:rgba(73,227,154,.18)}
+.hold{margin-top:12px;background:var(--panel2);font-variant-numeric:tabular-nums}
+.hold.on{border-color:var(--blue);color:var(--blue)}
+.seg{display:flex;gap:6px;margin-top:8px}
+.seg button{flex:1;min-height:44px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-weight:700}
+.seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+
+/* circuits (circuit.js + circuit.css, loaded on first use) need these from Classic's palette */
+:root{--accent:#49e39a;--accent-grad:linear-gradient(135deg,#49e39a,#5aa8ff);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--orange:#ffb86b;--purple:#a78bfa}
+.cz-title{font-weight:900;font-size:18px}
+.ex-select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:12px;min-height:44px;padding:0 10px;font-size:16px}

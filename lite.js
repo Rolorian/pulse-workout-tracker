@@ -7,7 +7,7 @@
   const $ = (s) => document.querySelector(s);
   const html = (el, s) => { el.innerHTML = s; return el; };
 
-  // ---- feedback: toast with an optional action (Undo), haptics ----
+  // ---- feedback: toast with an optional action (Undo); sound and haptics come from core.js ----
   let toastTimer = null, toastFn = null;
   window.showToast = function (msg, label, fn, ms) {
     $('#toastMsg').textContent = msg;
@@ -16,7 +16,6 @@
     toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); toastFn = null; }, ms || 5000);
   };
   $('#toastBtn').onclick = () => { const f = toastFn; toastFn = null; $('#toast').classList.remove('show'); clearTimeout(toastTimer); if (f) f(); };
-  window.haptic = function (type) { try { if (settings.haptics !== false && navigator.vibrate) navigator.vibrate(type === 'success' ? [0, 40, 60, 40] : type === 'error' ? 30 : 10); } catch (e) { /* */ } };
 
   // ---- formatting ----
   const amountText = (w) => `${(w.sets || 1) > 1 ? w.sets + ' × ' : ''}${w.amount} ${w.unit === 'reps' ? '' : w.unit}`.trim() + (w.weight ? ` · ${w.weight} kg` : '');
@@ -78,12 +77,18 @@
     else if (w.unit === 'minutes') n.amount = round2(n.amount + (n.amount >= 10 ? 1 : 0.5));
     return n; // km: the distance stays the same
   }
+  // Sets on the last day before today: Classic saves "3 × 10" as one entry, a Lite session saves three entries of 1
+  function setsBefore(name, t) {
+    let day = null; workouts.forEach((w) => { if (w.exercise === name && w.date < t && (!day || w.date > day)) day = w.date; });
+    return day ? workouts.filter((w) => w.exercise === name && w.date === day).reduce((a, w) => a + (w.sets || 1), 0) : 0;
+  }
   function suggest(name) {
-    const last = lastOf(name); const m = exMeta(name);
+    let last = lastOf(name); const m = exMeta(name); const t = todayKey();
     const unit = (last && last.unit) || (m && m.unit) || 'reps';
     const gym = GYM_EXERCISES.has(name);
-    if (!last) return { ex: name, unit, amount: DEFAULT_AMOUNT[unit] || 10, sets: 1, weight: null, showW: unit === 'reps' && gym, hint: 'First time logging this one' };
-    if (last.date === todayKey()) return { ex: name, unit, amount: last.amount, sets: last.sets || 1, weight: last.weight || null, showW: unit === 'reps' && (gym || !!last.weight), hint: `Same again: ${amountText(last)}` };
+    if (!last) return { ex: name, unit, amount: DEFAULT_AMOUNT[unit] || 10, sets: (S && S.target[name]) || 1, weight: null, showW: unit === 'reps' && gym, hint: 'First time logging this one' };
+    if (last.date === t) return { ex: name, unit, amount: last.amount, sets: S ? S.target[name] || setsBefore(name, t) || 1 : last.sets || 1, weight: last.weight || null, showW: unit === 'reps' && (gym || !!last.weight), hint: `Same again: ${amountText(Object.assign({}, last, { sets: 1 }))}` };
+    last = Object.assign({}, last, { sets: setsBefore(name, t) || last.sets || 1 });
     const n = nudge(last); const nx = Object.assign({}, last, n);
     const up = amountText(nx) !== amountText(last);
     return Object.assign({ ex: name, unit, showW: unit === 'reps' && (gym || !!last.weight), hint: `Last: ${amountText(last)} (${daysAgoText(last.date)})${up ? ' · try ' + amountText(nx) : ''}` }, n);
@@ -103,9 +108,12 @@
   function renderLog() {
     renderChips();
     $('#exName').textContent = `${icon(cur.ex)} ${cur.ex}`; $('#exHint').textContent = cur.hint;
-    html($('#steps'), stepRow('amount', UNIT_LABEL[cur.unit] || 'Amount', cur.amount, cur.unit === 'reps' ? '' : cur.unit) + stepRow('sets', 'Sets', cur.sets, '') +
+    html($('#steps'), stepRow('amount', UNIT_LABEL[cur.unit] || 'Amount', cur.amount, { reps: '', minutes: 'min', seconds: 's', km: 'km' }[cur.unit] || '') + stepRow('sets', S ? 'Target sets' : 'Sets', cur.sets, '') +
       (cur.unit !== 'reps' ? '' : cur.showW ? stepRow('weight', 'Weight', cur.weight || 0, 'kg') : '<button type="button" class="addw" id="addW">＋ Add weight</button>'));
-    $('#logBtn').textContent = `Log ${amountText(cur.unit === 'reps' ? cur : Object.assign({}, cur, { weight: null }))}`;
+    const shown = Object.assign({}, cur, cur.unit === 'reps' ? {} : { weight: null });
+    if (S) { const k = setsDone(cur.ex) + 1; $('#logBtn').textContent = `Log set ${k}${cur.sets > 1 ? ' of ' + cur.sets : ''} · ${amountText(Object.assign(shown, { sets: 1 }))}`; }
+    else $('#logBtn').textContent = `Log ${amountText(shown)}`;
+    $('#holdBtn').hidden = !(cur.unit === 'seconds' || cur.unit === 'minutes'); renderHold();
   }
   function bump(key, d) {
     const step = key === 'sets' ? 1 : key === 'weight' ? ((cur.weight || 0) < 10 ? 1 : 2.5) : STEP[cur.unit] || 1;
@@ -123,13 +131,17 @@
 
   // Log the set: no confirm popups; a 5-second Undo instead, and a 🏆 note right on the card for a new best
   function logSet() {
-    const { ex, unit, amount, sets } = cur; const weight = unit === 'reps' ? cur.weight : null;
+    const { ex, unit, amount } = cur; const weight = unit === 'reps' ? cur.weight : null;
+    const sets = S ? 1 : cur.sets; const k = setsDone(ex) + 1; // in a session every set is its own entry
+    if (S) { S.target[ex] = cur.sets; saveS(); }
     if (!(amount > 0)) { $('#logBtn').classList.remove('shake'); void $('#logBtn').offsetWidth; $('#logBtn').classList.add('shake'); haptic('error'); return null; }
     if (!EXERCISES.some((e) => e.name === ex)) addCustom(ex, unit, getCategoryForExercise(ex));
     const pr = prCheck(ex, unit, amount, weight);
     const w = addWorkout({ exercise: ex, amount, sets, unit, weight, isPR: pr.isPR, via: 'lite' });
     storeWorkouts(); haptic(pr.isPR && !pr.first ? 'success' : 'light');
     cur.hint = `Same again: ${amountText(w)}`;
+    initAudio();
+    if (S) { startRest(); if (cur.sets > 1 && k >= cur.sets) nextUp(); }
     render(); showPB(w, pr);
     showToast(`Logged ${ex} ${amountText(w)}`, 'Undo', () => undoLog(w.id), 5000);
     return w;
@@ -138,7 +150,7 @@
   function showPB(w, pr) {
     const el = $('#pbNote');
     if (!pr.isPR || pr.first) { el.hidden = true; return; }
-    el.textContent = pr.weightPR && !(w.amount > pr.prevBest) ? `🏆 New best: est. 1-rep max ${Math.round(pr.new1RM)} kg` : `🏆 New best: ${w.amount} ${w.unit} (was ${pr.prevBest})`;
+    el.textContent = `🏆 ${w.exercise}: new best ` + (pr.weightPR && !(w.amount > pr.prevBest) ? `est. 1-rep max ${Math.round(pr.new1RM)} kg` : `${w.amount} ${w.unit} (was ${pr.prevBest})`);
     el.hidden = false;
   }
   $('#logBtn').onclick = () => logSet();
@@ -167,7 +179,7 @@
     sheetClose(); renderLog();
   };
   $('#scrim').onclick = sheetClose;
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#scrim').hidden) sheetClose(); });
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if ($('#gSheet')) G.closeSheet(); else if (!$('#scrim').hidden) sheetClose(); });
 
   // ---- every exercise, searchable; type a new name to add your own ----
   function openPicker() { $('#pickQ').value = ''; renderPicker(); sheetOpen($('#picker')); }
@@ -187,11 +199,108 @@
     sheetClose(); pick(b.dataset.ex);
   };
 
+  // ---- session mode: a running clock, each set logged on its own, rest timer starts by itself ----
+  // Kept on this phone only (not a pulse- save, so never in backups); a reload or an iOS app restart picks it up again.
+  const SKEY = 'pulselite-session';
+  let S = (() => { try { const s = JSON.parse(localStorage.getItem(SKEY) || 'null'); return s && s.start > Date.now() - 12 * 3600e3 ? Object.assign({ target: {} }, s) : null; } catch (e) { return null; } })();
+  const saveS = () => { if (S) localStorage.setItem(SKEY, JSON.stringify(S)); else localStorage.removeItem(SKEY); };
+  const restLen = () => [60, 90, 120, 180].includes(settings.liteRest) ? settings.liteRest : 90;
+  // sets in this session: workout ids are creation times, so everything logged since the start has an id from then on
+  const sessionSets = () => S ? workouts.filter((w) => w.id >= S.start) : [];
+  const setsDone = (ex) => sessionSets().filter((w) => w.exercise === ex).length;
+  const clock = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+  let wake = null;
+  async function keepAwake(on) { try { if (on && 'wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } if (!on && wake) { wake.release(); wake = null; } } catch (e) { /* not allowed here */ } }
+  function startSession() { S = { start: Date.now(), rest: null, target: {} }; saveS(); initAudio(); keepAwake(true); haptic('medium'); cur = suggest(cur.ex); render(); }
+  function endSession() {
+    const list = sessionSets(), was = S; S = null; saveS(); keepAwake(false); render();
+    showToast(`Session done: ${clock(Date.now() - was.start)} · ${list.length} set${list.length === 1 ? '' : 's'}${list.some((w) => w.isPR) ? ' · 🏆 ' + list.filter((w) => w.isPR).length : ''}`, 'Resume', () => { S = was; saveS(); keepAwake(true); render(); }, 5000);
+  }
+  function startRest() { S.rest = { end: Date.now() + restLen() * 1000, len: restLen(), rang: false }; saveS(); tick(); }
+  function nextUp() {
+    const done = new Set(sessionSets().map((w) => w.exercise));
+    const next = smartChips(12).find((x) => !done.has(x)); if (!next) return;
+    cur = suggest(next); cur.hint = 'Next up · ' + cur.hint;
+  }
+  function ring() {
+    haptic('success');
+    try { if (settings.sound) { initAudio(); if (audioCtx) { const t = audioCtx.currentTime; playNote(880, 0.15, t); playNote(1175, 0.3, t + 0.18); } } } catch (e) { /* no audio */ }
+  }
+  // one ticker for the session clock, the rest countdown and the hold timer; times come from timestamps, never counted per tick
+  let hold = null, ticker = null;
+  function tick() {
+    if (!S && !hold) { clearInterval(ticker); ticker = null; return; }
+    if (!ticker) ticker = setInterval(tick, 250);
+    if (S) {
+      $('#sessClock').textContent = clock(Date.now() - S.start);
+      const n = sessionSets().length; $('#sessSets').textContent = `${n} set${n === 1 ? '' : 's'}`;
+      const r = S.rest, el = $('#rest');
+      el.hidden = !r;
+      if (r) {
+        const left = r.end - Date.now();
+        if (left <= 0 && !r.rang) { r.rang = true; saveS(); ring(); }
+        if (left <= -4000) { S.rest = null; saveS(); el.hidden = true; }
+        else { el.classList.toggle('done', left <= 0); $('#restLeft').textContent = left > 0 ? 'Rest ' + clock(left) : 'Go!'; $('#restBar').style.width = Math.max(0, Math.min(100, 100 * left / (r.len * 1000))) + '%'; }
+      }
+    }
+    renderHold();
+  }
+  $('#rest').onclick = (e) => {
+    const b = e.target.closest('[data-rest]'); if (!b || !S || !S.rest) return;
+    if (b.dataset.rest === 'skip') S.rest = null; else { S.rest.end = Math.max(Date.now(), S.rest.end + Number(b.dataset.rest) * 1000); S.rest.len = Math.max(S.rest.len, Math.round((S.rest.end - Date.now()) / 1000)); S.rest.rang = false; }
+    saveS(); haptic('light'); tick();
+  };
+  function renderSession() { $('#quick').hidden = !!S; $('#live').hidden = !S; if (!S) $('#rest').hidden = true; tick(); }
+  $('#sessStart').onclick = startSession;
+  $('#sessEnd').onclick = endSession;
+
+  // ---- hold timer for planks and other timed moves: Start, Stop, the time goes into the amount ----
+  function renderHold() {
+    const b = $('#holdBtn'); if (b.hidden) return;
+    b.classList.toggle('on', !!hold);
+    b.textContent = hold ? `■ Stop · ${clock(Date.now() - hold.t0)}` : '⏱ Time it';
+  }
+  $('#holdBtn').onclick = () => {
+    if (!hold) { hold = { t0: Date.now() }; initAudio(); haptic('medium'); tick(); return; }
+    const secs = Math.max(1, Math.round((Date.now() - hold.t0) / 1000)); hold = null;
+    cur.amount = cur.unit === 'minutes' ? Math.max(0.01, round2(secs / 60)) : Math.min(secs, PLAUSIBLE_MAX.seconds);
+    ring(); renderLog();
+  };
+
+  // ---- circuits: the same circuit trainer as Classic, loaded the first time it is opened ----
+  let onSheetClose = null;
+  G.sheet = function (inner, opts) { // the small sheet circuit.js draws into (Classic's lives in loot.js)
+    opts = opts || {}; G.closeSheet(true);
+    const ov = document.createElement('div'); ov.id = 'gSheet'; ov.className = 'gsheet' + (opts.center ? ' center' : '');
+    ov.innerHTML = `<div class="gsheet-inner" role="dialog" aria-modal="true">${opts.noClose ? '' : '<button type="button" class="gclose" aria-label="Close">✕</button>'}${inner}</div>`;
+    document.body.appendChild(ov); onSheetClose = opts.onClose || null;
+    ov.addEventListener('click', (e) => { if (e.target === ov && !opts.lock) G.closeSheet(); });
+    const c = ov.querySelector('.gclose'); if (c) c.onclick = () => G.closeSheet();
+    requestAnimationFrame(() => ov.classList.add('open'));
+    return ov;
+  };
+  G.closeSheet = function (silent) { const ov = $('#gSheet'); if (!ov) return; ov.remove(); const cb = onSheetClose; onSheetClose = null; if (!silent && cb) cb(); };
+  window.persist = () => { storeWorkouts(); render(); }; // what circuit.js calls after saving a circuit
+  function openCircuits() {
+    if (G.circuitSetup) { G.circuitSetup(); return; }
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'circuit.css'; document.head.appendChild(l);
+    const sc = document.createElement('script'); sc.src = 'circuit.js';
+    sc.onload = () => G.circuitSetup();
+    sc.onerror = () => { sc.remove(); showToast('Circuits could not load. Open Pulse once with a connection, then try again.'); };
+    document.body.appendChild(sc);
+  }
+  $('#circOpen').onclick = openCircuits;
+
   // ---- settings ----
   function renderMore() {
+    document.querySelectorAll('#restSeg button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.s) === restLen())));
+    [['#tgSound', 'sound'], ['#tgHaptics', 'haptics']].forEach(([id, k]) => { const on = settings[k] !== false; $(id).textContent = on ? 'On' : 'Off'; $(id).setAttribute('aria-pressed', String(on)); });
     $('#bakSub').textContent = G.mode.describe();
     $('#bakRestore').disabled = !G.mode.list().length;
   }
+  $('#restSeg').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; settings.liteRest = Number(b.dataset.s); saveSettings(); haptic('light'); renderMore(); };
+  $('#tgSound').onclick = () => { settings.sound = settings.sound === false; saveSettings(); renderMore(); };
+  $('#tgHaptics').onclick = () => { settings.haptics = settings.haptics === false; saveSettings(); haptic('light'); renderMore(); };
   $('#toClassic').onclick = () => G.mode.switchTo('classic');
   $('#bakRestore').onclick = () => G.mode.restoreNewest();
 
@@ -207,12 +316,12 @@
 
   function render() {
     renderTop();
-    if (tab === 'today') { renderLog(); renderToday(); }
+    if (tab === 'today') { renderSession(); renderLog(); renderToday(); }
     if (tab === 'more') renderMore();
   }
 
   // Coming back to the app: pick up anything Classic (or another tab) saved, and a new day
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reloadWorkouts(); render(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reloadWorkouts(); if (S) keepAwake(true); render(); } });
   addEventListener('storage', (e) => { if (e.key === KEY) { reloadWorkouts(); render(); } });
 
   // ---- offline: the same service worker as Classic; an update is applied on the next launch ----
@@ -225,7 +334,8 @@
     });
   }
 
-  G.lite = { render, show, remove, smartChips, suggest, nudge, pick, logSet, get cur() { return cur; }, get tab() { return tab; } };
+  window.render = render; // circuit.js redraws through this
+  G.lite = { render, show, remove, smartChips, suggest, nudge, pick, logSet, startSession, endSession, openCircuits, get session() { return S; }, get cur() { return cur; }, get tab() { return tab; } };
   render();
   const msg = G.mode.arrivalMessage(); if (msg) showToast(msg, null, null, 6000);
   window.__liteUp = true;

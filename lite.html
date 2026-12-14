@@ -37,10 +37,16 @@
 
 <main>
   <section id="tab-today" class="tab on" aria-label="Today">
+    <div class="sess" id="sess">
+      <div class="quick" id="quick"><button type="button" class="btn" id="sessStart">▶ Start session</button><button type="button" class="btn" id="circOpen">🔁 Circuit</button></div>
+      <div class="live" id="live" hidden><span id="sessClock" aria-label="Session time"></span><span class="muted" id="sessSets"></span><button type="button" class="btn" id="sessEnd">End</button></div>
+      <div class="rest" id="rest" role="timer" aria-live="off" hidden><div class="rest-bar" id="restBar"></div><b id="restLeft"></b><button type="button" class="btn" data-rest="-15" aria-label="15 seconds less rest">−15</button><button type="button" class="btn" data-rest="15" aria-label="15 seconds more rest">+15</button><button type="button" class="btn" data-rest="skip">Skip</button></div>
+    </div>
     <div class="chips" id="chips" aria-label="Suggested exercises"></div>
     <div class="card" id="logCard">
       <div class="lc-head"><b id="exName"></b><small id="exHint"></small></div>
       <div id="steps"></div>
+      <button type="button" class="btn wide hold" id="holdBtn" hidden></button>
       <div class="pbnote" id="pbNote" role="status" hidden></div>
       <button type="button" class="btn go wide" id="logBtn">Log</button>
     </div>
@@ -52,6 +58,9 @@
     <h2 class="h">Settings</h2>
     <div class="row"><div><b>🎮 Pulse Classic</b><small>The full app: Realm, loot, rivals, pets and the rest. Same workouts.</small></div>
       <button type="button" class="btn" id="toClassic">Switch</button></div>
+    <div class="row"><div><b>⏱ Rest between sets</b><small>Starts by itself after each set in a session.</small><div class="seg" id="restSeg" role="group" aria-label="Rest length"><button type="button" data-s="60">1:00</button><button type="button" data-s="90">1:30</button><button type="button" data-s="120">2:00</button><button type="button" data-s="180">3:00</button></div></div></div>
+    <div class="row"><div><b>🔊 Sounds</b><small>Rest-over beep and circuit cues.</small></div><button type="button" class="btn" id="tgSound" aria-pressed="true"></button></div>
+    <div class="row"><div><b>📳 Haptics</b><small>A tap you can feel when you log.</small></div><button type="button" class="btn" id="tgHaptics" aria-pressed="true"></button></div>
     <div class="row"><div><b>🗂️ Switch backups</b><small id="bakSub"></small></div>
       <button type="button" class="btn" id="bakRestore">Restore</button></div>
   </section>

@@ -125,7 +125,7 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   // --- a new best shows right on the card, not in a popup
   await page.tap('#logBtn');
   const pb = await page.evaluate(() => ({ note: document.getElementById('pbNote').hidden ? '' : document.getElementById('pbNote').textContent, row: document.querySelector('#todayList li').textContent }));
-  ok('a personal best is called out inline', /New best: 20 reps \(was 10\)/.test(pb.note) && /PB/.test(pb.row), pb);
+  ok('a personal best is called out inline', /Bench press: new best 20 reps \(was 10\)/.test(pb.note) && /PB/.test(pb.row), pb);
 
   // --- every exercise is one search away, and a new one can be added there
   await page.tap('#moreChip'); await page.fill('#pickQ', 'Sled push');
@@ -136,6 +136,50 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   const found = await page.evaluate(() => [...document.querySelectorAll('#pickList [data-ex]')].map((b) => b.dataset.ex));
   await page.keyboard.press('Escape');
   ok('the picker searches every exercise; Escape closes it', found.includes('Pull-ups') && await page.evaluate(() => document.getElementById('picker').hidden), found);
+
+  // --- session mode: each set is its own entry, the rest timer starts by itself, target sets move you to the next exercise
+  await page.evaluate(() => { const real = Date.now.bind(Date); window.__off = 0; Date.now = () => real() + window.__off; });
+  const skip = (ms) => page.evaluate((ms) => { window.__off += ms; }, ms).then(() => page.waitForTimeout(350));
+  await page.tap('.bar button[data-tab="more"]'); await page.tap('#restSeg [data-s="60"]'); await page.tap('.bar button[data-tab="today"]');
+  await page.tap('[data-ex="Bench press"]'); await page.tap('#sessStart');
+  const s0 = await page.evaluate(() => ({ live: !document.getElementById('live').hidden, btn: document.getElementById('logBtn').textContent, lab: [...document.querySelectorAll('.step .lab')].map((l) => l.textContent) }));
+  await page.tap('#logBtn');
+  const s1 = await page.evaluate(() => { const w = workouts[workouts.length - 1]; return { sets: w.sets, rest: document.getElementById('restLeft').textContent, shown: !document.getElementById('rest').hidden, btn: document.getElementById('logBtn').textContent, count: document.getElementById('sessSets').textContent }; });
+  ok('a session logs one set at a time and counts toward the target', s0.live && /^Log set 1 of 3/.test(s0.btn) && s0.lab.includes('Target sets') && s1.sets === 1 && /^Log set 2 of 3/.test(s1.btn) && s1.count === '1 set', { s0, s1 });
+  ok('the rest timer starts by itself at the chosen length', s1.shown && /Rest 1:00|Rest 0:59/.test(s1.rest), s1);
+  await page.tap('#rest [data-rest="15"]'); const plus = await page.evaluate(() => document.getElementById('restLeft').textContent);
+  await skip(76000);
+  const rung = await page.evaluate(() => ({ text: document.getElementById('restLeft').textContent, done: document.getElementById('rest').classList.contains('done') }));
+  await skip(5000);
+  const gone = await page.evaluate(() => document.getElementById('rest').hidden);
+  ok('+15 adds rest; at zero it says Go!, then clears', /1:1[45]/.test(plus) && rung.text === 'Go!' && rung.done && gone, { plus, rung, gone });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForFunction(() => window.__liteUp);
+  ok('a running session survives a reload (or iOS closing the app)', await page.evaluate(() => !!G.lite.session && !document.getElementById('live').hidden && /1 set/.test(document.getElementById('sessSets').textContent)));
+  await page.evaluate(() => { const real = Date.now.bind(Date); window.__off = 0; Date.now = () => real() + window.__off; });
+  await page.tap('#logBtn'); await page.tap('#rest [data-rest="skip"]'); await page.tap('#logBtn');
+  const nx = await page.evaluate(() => ({ cur: G.lite.cur.ex, hint: document.getElementById('exHint').textContent, bench: workouts.filter((w) => w.exercise === 'Bench press' && w.id >= G.lite.session.start).length }));
+  ok('after the target sets, the next exercise is picked for you', nx.bench === 3 && nx.cur !== 'Bench press' && /^Next up/.test(nx.hint), nx);
+  await page.tap('#sessEnd');
+  const end = await page.evaluate(() => ({ s: G.lite.session, toast: document.getElementById('toastMsg').textContent, btn: document.getElementById('toastBtn').textContent, quick: !document.getElementById('quick').hidden }));
+  ok('End shows a summary with Resume, no popup', end.s === null && /Session done: .* · 3 sets/.test(end.toast) && end.btn === 'Resume' && end.quick, end);
+
+  // --- hold timer for timed moves (plank): Start, Stop, the time is the amount
+  await page.tap('[data-ex="Plank"]'); await page.tap('#holdBtn'); await skip(47000);
+  const running = await page.evaluate(() => document.getElementById('holdBtn').textContent);
+  await page.tap('#holdBtn');
+  ok('the hold timer fills in the seconds held', /Stop · 0:4[78]/.test(running) && await page.evaluate(() => G.lite.cur.amount >= 47 && G.lite.cur.amount <= 48 && /^Log 4[78] seconds$/.test(document.getElementById('logBtn').textContent)), running);
+
+  // --- circuits: Classic's circuit trainer, loaded only when opened
+  const before = await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /circuit\.js/.test(r.name)));
+  await page.tap('#circOpen'); await page.waitForSelector('#gSheet');
+  const circ = await page.evaluate(() => new Promise((res) => {
+    const n0 = workouts.length; Object.assign(G.circuitState().cfg, { rounds: 1, warm: false, cool: false, preset: 'quick' });
+    G._circuit.start(); for (let i = 0; i < 40 && G._circuit.get(); i++) G._circuit.next();
+    document.getElementById('cpSave').click();
+    setTimeout(() => res({ added: workouts.length - n0, saved: JSON.parse(localStorage.getItem('pulse-workouts-v2')).length === workouts.length, rows: document.querySelectorAll('#todayList li').length, player: !!document.querySelector('#circuitPlayer:not([hidden])') && getComputedStyle(document.getElementById('circuitPlayer')).display !== 'none' }), 300);
+  }));
+  ok('circuit code is not loaded until Circuits is opened', !before);
+  ok('a circuit runs and saves its moves into the shared log', circ.added >= 3 && circ.saved && circ.rows >= circ.added, circ);
 
   ok('no console errors', errs.length === 0, errs.slice(0, 5)); ok('no outside requests', net.length === 0, net.slice(0, 5));
   await b.close(); console.log(fails.length ? '\n' + fails.length + ' FAILED' : '\nALL PASSED'); process.exit(fails.length ? 1 : 0);

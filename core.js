@@ -1,6 +1,6 @@
 /* Pulse — shared core. Loaded by both Pulse Classic (index.html) and Pulse Lite (lite.html), after safestore.js.
    Workout data, custom exercises, settings, routines, rest days, streaks, personal bests and the log-form helpers.
-   No UI here: each mode draws its own screens. Plain globals, because the Classic modules already use them by name. */
+   Plus sound and haptics. No screens here: each mode draws its own. Plain globals, because the Classic modules already use them by name. */
 // ============================================
 // DATA & CONFIG
 // ============================================
@@ -364,6 +364,163 @@ function daysAgoText(key) {
 }
 
 const PLAUSIBLE_MAX = { reps: 500, minutes: 600, seconds: 3600, km: 250 };
+
+// ============================================
+// SOUND SYSTEM (RuneScape Style Jingles!)
+// ============================================
+let audioCtx = null;
+let audioInitialized = false;
+
+function initAudio() {
+  if (!audioCtx) {
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) {
+      console.log('Audio not supported');
+    }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  audioInitialized = true;
+}
+
+function playSound(type) {
+  if (!settings.sound) return;
+  try {
+    initAudio();
+    if (!audioCtx) return;
+    
+    const now = audioCtx.currentTime;
+    
+    switch(type) {
+      case 'achievement':
+        // RuneScape achievement jingle - ascending happy melody
+        playNote(523, 0.15, now);
+        playNote(659, 0.15, now + 0.15);
+        playNote(784, 0.2, now + 0.3);
+        playNote(1047, 0.3, now + 0.55);
+        break;
+        
+      case 'levelup':
+        // RuneScape level up jingle - rising triumphant
+        playNote(440, 0.1, now);
+        playNote(554, 0.1, now + 0.12);
+        playNote(659, 0.1, now + 0.24);
+        playNote(784, 0.1, now + 0.36);
+        playNote(988, 0.1, now + 0.48);
+        playNote(1175, 0.4, now + 0.6);
+        break;
+        
+      case 'pr':
+        // PR celebration - short victorious burst
+        playNote(880, 0.1, now);
+        playNote(1109, 0.1, now + 0.1);
+        playNote(1319, 0.25, now + 0.2);
+        break;
+        
+      case 'click':
+        // Soft click for UI interactions
+        playNote(800, 0.05, now);
+        break;
+
+      case 'alarm':
+        // Rest-over alarm — three rising beeps, louder
+        playNote(880, 0.18, now);
+        playNote(880, 0.18, now + 0.25);
+        playNote(1175, 0.35, now + 0.5);
+        break;
+
+      default:
+        break;
+    }
+  } catch(e) {
+    // Silently fail if audio isn't supported
+  }
+}
+
+// Richer, bell-like note: a triangle body + a quiet sine octave for sparkle,
+// with a soft attack and smooth exponential release (no clicky edges).
+function playNote(freq, duration, startTime, opts) {
+  if (!audioCtx) return;
+  try {
+    opts = opts || {};
+    // Retro: single square-wave voice, like classic RuneScape chiptune jingles.
+    if (settings.soundStyle === 'retro') {
+      const g = audioCtx.createGain();
+      g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.09, startTime);
+      g.gain.exponentialRampToValueAtTime(0.0008, startTime + duration);
+      const osc = audioCtx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, startTime);
+      osc.connect(g);
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.02);
+      return;
+    }
+    const type = opts.type || 'triangle';
+    const peak = opts.gain != null ? opts.gain : 0.12;
+
+    const g1 = audioCtx.createGain();
+    g1.connect(audioCtx.destination);
+    g1.gain.setValueAtTime(0.0001, startTime);
+    g1.gain.exponentialRampToValueAtTime(peak, startTime + 0.015);
+    g1.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    const osc = audioCtx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+    osc.connect(g1);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+
+    // sparkle layer an octave up
+    const g2 = audioCtx.createGain();
+    g2.connect(audioCtx.destination);
+    g2.gain.setValueAtTime(0.0001, startTime);
+    g2.gain.exponentialRampToValueAtTime(peak * 0.22, startTime + 0.015);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2, startTime);
+    osc2.connect(g2);
+    osc2.start(startTime);
+    osc2.stop(startTime + duration + 0.02);
+  } catch (e) {}
+}
+
+// ============================================
+// HAPTIC SYSTEM
+// ============================================
+// iPhone: Safari has no Vibration API, but toggling an <input switch> (iOS 18+) triggers the Taptic Engine
+function iosTap() {
+  try {
+    const label = document.createElement('label'); label.setAttribute('aria-hidden', 'true'); label.style.display = 'none';
+    const input = document.createElement('input'); input.type = 'checkbox'; input.setAttribute('switch', '');
+    label.appendChild(input); document.head.appendChild(label); label.click(); document.head.removeChild(label);
+  } catch (e) {}
+}
+function iosHaptic(type) {
+  const taps = { light: [0], selection: [0], medium: [0], heavy: [0, 60], success: [0, 90], error: [0, 80, 160], levelup: [0, 70, 140, 230] }[type] || [0];
+  taps.forEach((ms) => (ms ? setTimeout(iosTap, ms) : iosTap()));
+}
+function haptic(type = 'light') {
+  if (!settings.haptics) return;
+  // Before the first tap browsers refuse vibration (and log an error each time), so skip until then.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  if (!navigator.vibrate) { iosHaptic(type); return; }
+  const patterns = {
+    light: 12,
+    medium: 22,
+    heavy: 45,
+    success: [14, 40, 22],
+    error: [40, 80, 40],
+    selection: [6],
+    levelup: [12, 28, 12, 28, 45]
+  };
+  const pattern = patterns[type] || patterns.light;
+  navigator.vibrate(pattern);
+}
 
 // ---- shared write path: every mode saves workouts the same way ----
 // Save the list with fresh PR flags. Classic's persist() adds a render on top.
