@@ -1,4 +1,4 @@
-/* Pulse — Lite / Classic switch. Loaded by both modes, after backup.js.
+/* Pulse — Lite / Classic switch. Loaded by both modes, after backup.js. Lite is the default.
    Both modes read and write the same saves; the switch only changes which screens open.
    Every switch first keeps a dated copy of every Pulse save on this phone (pulse-switchbak-v1, newest 3),
    and Settings can put the newest copy back in one tap. Restoring keeps a copy of what it replaces, so the
@@ -10,7 +10,8 @@
   const KEEP = 3, BIG = 1500000; // characters; saves this big keep one copy, not three
   const inLite = () => /(^|\/)lite\.html$/.test(location.pathname);
 
-  function get() { try { return localStorage.getItem(MODE) === 'lite' ? 'lite' : 'classic'; } catch (e) { return 'classic'; } }
+  // Lite is the default; Classic only when it was chosen
+  function get() { try { return localStorage.getItem(MODE) === 'classic' ? 'classic' : 'lite'; } catch (e) { return 'classic'; } }
   function list() { try { const b = JSON.parse(localStorage.getItem(BAK) || 'null'); return b && Array.isArray(b.list) ? b.list.filter((x) => x && x.keys) : []; } catch (e) { return []; } }
   const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 

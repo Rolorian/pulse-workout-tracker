@@ -14,16 +14,24 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   const page = await ctx.newPage(); watch(page);
   await page.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
 
-  // --- Classic stays the default
+  // --- Lite is the default: an existing install opens into Lite once, says so, and offers Classic; a Classic choice is kept
+  await page.goto(URL + '/index.html?classic', { waitUntil: 'networkidle' });
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pulse-workouts-v2', JSON.stringify([{ id: 1, exercise: 'Squats', amount: 20, sets: 1, unit: 'reps', date: '2025-01-01', time: '08:00' }])); });
+  await page.goto(URL + '/index.html', { waitUntil: 'networkidle' }); await page.waitForFunction(() => window.__liteUp);
+  const first = await page.evaluate(() => ({ url: location.pathname, mode: localStorage.getItem('pulse-mode-v1'), toast: document.getElementById('toastMsg').textContent, btn: document.getElementById('toastBtn').textContent }));
+  ok('opening the app goes to Lite by default, with a one-time note and a Classic button', /lite\.html$/.test(first.url) && first.mode === 'lite' && /This is Pulse Lite/.test(first.toast) && first.btn === 'Classic', first);
+  await page.reload({ waitUntil: 'networkidle' });
+  ok('the note shows once', await page.evaluate(() => !document.getElementById('toast').classList.contains('show')));
+  await page.evaluate(() => localStorage.setItem('pulse-mode-v1', 'classic'));
   await page.goto(URL + '/index.html', { waitUntil: 'networkidle' });
   await page.evaluate((backs) => {
-    localStorage.clear(); const days = backs.map((b) => { const d = new Date(); d.setDate(d.getDate() - b); return dateKey(d); }); // the browser's own time zone
+    localStorage.clear(); localStorage.setItem('pulse-mode-v1', 'classic'); const days = backs.map((b) => { const d = new Date(); d.setDate(d.getDate() - b); return dateKey(d); }); // the browser's own time zone
     const W = []; let id = 1;
     days.forEach((d, i) => { W.push({ id: id++, exercise: 'Press-ups', amount: 10 + i, sets: 3, unit: 'reps', date: d, time: '07:30' }); W.push({ id: id++, exercise: 'Squats', amount: 20, sets: 2, unit: 'reps', date: d, time: '07:40' }); });
     localStorage.setItem('pulse-workouts-v2', JSON.stringify(W));
   }, [3, 2, 1, 0]);
   await page.reload({ waitUntil: 'networkidle' });
-  ok('Classic is the default', await page.evaluate(() => location.pathname.endsWith('/index.html') && typeof G.processNewWorkouts === 'function' && G.mode.get() === 'classic'));
+  ok('a saved Classic choice opens Classic', await page.evaluate(() => location.pathname.endsWith('/index.html') && typeof G.processNewWorkouts === 'function' && G.mode.get() === 'classic'));
 
   // --- switch Classic -> Lite from Settings: a dated backup is kept, Lite opens with the same workouts and no game code
   await Promise.all([page.waitForURL(/lite\.html/), page.evaluate(() => document.getElementById('toLiteBtn').click())]);
@@ -218,8 +226,8 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   dialogsOk = true;
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.tap('#impBtn')]);
   await Promise.all([page.waitForNavigation(), fc.setFiles(file)]); await page.waitForFunction(() => window.__liteUp);
-  dialogsOk = false;
-  ok('Import puts the backup back after asking once', await page.evaluate(() => workouts.length === 70 && /lite\.html/.test(location.pathname)) && dialogs.some((m) => /Restore full backup/.test(m)), dialogs);
+  dialogsOk = false; const importDialogs = dialogs.splice(0);
+  ok('Import puts the backup back after asking once', await page.evaluate(() => workouts.length === 70 && /lite\.html/.test(location.pathname)) && importDialogs.some((m) => /Restore full backup/.test(m)), importDialogs);
 
   // --- the game stays out of Lite: no link unless you turn it on
   const g0 = await page.evaluate(() => document.getElementById('gameLink').hidden);
@@ -227,6 +235,47 @@ const GAME = /\/(rpg|loot|rivals|world|galaxy|village|herolife|pets|character|en
   const g1 = await page.evaluate(() => ({ hidden: document.getElementById('gameLink').hidden, href: document.getElementById('gameLink').getAttribute('href') }));
   await page.tap('#tgGame');
   ok('the game link is off by default and opens Classic when turned on', g0 && !g1.hidden && g1.href === 'index.html?classic', g1);
+
+  // --- a Lite set is paid once when Classic next runs, and never again
+  await page.tap('.bar button[data-tab="today"]'); await page.tap('[data-ex="Squats"]'); await page.tap('#logBtn');
+  const liteId = await page.evaluate(() => workouts[workouts.length - 1].id);
+  await page.goto(URL + '/index.html?classic', { waitUntil: 'networkidle' }); await page.waitForTimeout(800);
+  const paid = await page.evaluate((id) => { let n = 0; G.on('workout', () => n++); const seen = G.state().seen.includes(id); G.processNewWorkouts(); return { seen, again: n, has: workouts.some((w) => w.id === id && w.via === 'lite') }; }, liteId);
+  ok('Classic pays the Lite set on its next start, and not twice', paid.seen && paid.again === 0 && paid.has, paid);
+
+  // --- start-up speed with 6,000 workouts, and how much less Lite loads than Classic
+  await page.evaluate(() => { const W = []; for (let i = 0; i < 6000; i++) { const d = new Date(); d.setDate(d.getDate() - Math.floor(i * 900 / 6000)); const e = EXERCISES[i % EXERCISES.length]; W.push({ id: i + 1, exercise: e.name, amount: 10, sets: 3, unit: e.unit, date: dateKey(d), time: '18:00' }); } localStorage.setItem('pulse-workouts-v2', JSON.stringify(W)); });
+  const ready = [];
+  for (let i = 0; i < 3; i++) { await page.goto(URL + '/lite.html', { waitUntil: 'load' }); await page.waitForFunction(() => window.__liteUp); ready.push(await page.evaluate(() => Math.round(performance.now()))); }
+  const budget = 2 * (Number(process.env.PULSE_PERF_BUDGET_MS) || 200);
+  ok('Lite is ready in under ' + budget + ' ms with 6,000 workouts', Math.min(...ready) < budget, ready);
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+  const weight = (f) => { const h = fs.readFileSync(path.join(root, f), 'utf8'); return [...h.matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g)].reduce((a, m) => a + fs.statSync(path.join(root, m[1])).size, h.length); };
+  const kb = { lite: Math.round(weight('lite.html') / 1024), classic: Math.round(weight('index.html') / 1024) };
+  ok('Lite loads under a tenth of what Classic does', kb.lite * 10 < kb.classic, kb);
+
+  // --- entry is clean: no dialogs, no sheets, no toast, no game; four tabs; nothing wider than the phone; thumb-sized controls
+  const clean = await page.evaluate(() => {
+    const vis = (el) => !!el && !el.hidden && el.offsetParent !== null;
+    return { dialogs: [...document.querySelectorAll('[role="dialog"]')].filter(vis).length, toast: document.getElementById('toast').classList.contains('show'), tabs: document.querySelectorAll('.bar button').length, w: innerWidth };
+  });
+  ok('Lite opens with no popups, sheets or toasts, and four tabs', clean.dialogs === 0 && !clean.toast && clean.tabs === 4 && dialogs.length === 0, clean);
+  const fit = [];
+  for (const t of ['today', 'history', 'stats', 'more']) { await page.tap(`.bar button[data-tab="${t}"]`); fit.push(await page.evaluate(() => ({ wide: document.documentElement.scrollWidth > innerWidth, small: [...document.querySelectorAll('main button, .bar button')].filter((b) => !b.hidden && b.offsetParent).map((b) => b.getBoundingClientRect()).filter((r) => r.height < 44).length }))); }
+  ok('every tab fits an iPhone screen with 44 px controls', fit.every((f) => !f.wide && f.small === 0) && clean.w === 390, fit);
+  await page.tap('.bar button[data-tab="today"]'); await page.screenshot({ path: '/tmp/shots/lite-today.png' });
+
+  // --- offline: Lite starts and logs with no network, through the same service worker
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await ctx.setOffline(true);
+  await page.evaluate(() => localStorage.setItem('pulse-mode-v1', 'lite'));
+  await page.goto(URL + '/index.html').catch(() => {}); await page.waitForURL(/lite\.html/); await page.waitForFunction(() => window.__liteUp);
+  await page.tap('#logBtn'); const offId = await page.evaluate(() => workouts[workouts.length - 1].id);
+  await page.reload(); await page.waitForFunction(() => window.__liteUp);
+  ok('offline: the app opens into Lite, logs a set, and it survives a reload', await page.evaluate((id) => !navigator.onLine && workouts.some((w) => w.id === id), offId));
+  await page.goto(URL + '/index.html?classic'); await page.waitForLoadState('load');
+  ok('offline: Classic still opens with ?classic', await page.evaluate(() => typeof G.processNewWorkouts === 'function' && location.search === '?classic'));
+  await ctx.setOffline(false);
 
   ok('no console errors', errs.length === 0, errs.slice(0, 5)); ok('no outside requests', net.length === 0, net.slice(0, 5));
   await b.close(); console.log(fails.length ? '\n' + fails.length + ' FAILED' : '\nALL PASSED'); process.exit(fails.length ? 1 : 0);

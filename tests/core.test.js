@@ -6,7 +6,7 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   const errs = [], net = [], fails = []; const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? ' · ' + JSON.stringify(extra) : '')); if (!cond) fails.push(name); };
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/vibrate|favicon/i.test(m.text())) errs.push(m.text()); });
   page.on('request', (r) => { if (!r.url().startsWith(URL)) net.push(r.url()); }); page.on('dialog', (d) => d.accept());
-  await page.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
+  await page.addInitScript(() => { window.__PULSE_TEST = true; try { localStorage.setItem('pulse-mode-v1', 'classic'); } catch (e) { /* about:blank */ } /* these suites test Classic */ window.__PULSE_TEST_NOPOPUP = true; });
   await page.goto(URL + '/index.html', { waitUntil: 'networkidle' });
 
   // --- streaks: rest days bridge a gap, a missed day ends it, an unlogged today does not reset it
@@ -293,7 +293,7 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
 
   // --- weeks run Monday to Sunday; on a Sunday evening this week's cards still show this week
   const sun = await ctx.newPage(); sun.on('pageerror', (e) => errs.push('sunday: ' + e.message));
-  await sun.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
+  await sun.addInitScript(() => { window.__PULSE_TEST = true; try { localStorage.setItem('pulse-mode-v1', 'classic'); } catch (e) { /* */ } window.__PULSE_TEST_NOPOPUP = true; });
   await sun.goto(URL + '/index.html', { waitUntil: 'networkidle' });
   // Sunday 13 Dec 2026, 19:30 in the browser's own time zone (built there, not in Node's zone)
   await sun.clock.setFixedTime(await sun.evaluate(() => new Date(2026, 11, 13, 19, 30).getTime()));

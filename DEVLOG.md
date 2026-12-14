@@ -1,5 +1,25 @@
 # Pulse Realm — development log
 
+## 2026-12-14 · Pulse Lite
+
+**Goal:** a fast, zero-clutter daily logger next to Classic, sharing the same workouts, with a safe way back.
+
+### Shipped
+- **Shared core (`core.js`).** Workout data, custom exercises, settings, routines, rest days, streaks, personal bests, the log-form helpers, sound and haptics moved out of `index.html` unchanged. New shared write path: `addWorkout`, `prCheck`, `storeWorkouts`, `reloadWorkouts`.
+- **Payout fix.** `loot.js` kept only the newest 6,000 paid workout ids, so past 6,000 workouts the oldest were paid again on every save (2,404 repeats in the test). It now keeps every live id plus the last 1,000 deleted ones. Lite sets are paid by Classic on its next start, once.
+- **Switching (`mode.js`).** Settings in both apps. Each switch keeps a dated copy of every save (newest 3); one-tap Restore, which itself keeps a copy so the same tap undoes it. `?classic` forces Classic. Lite's start-up guard opens Classic with the reason if Lite throws, a file is missing, or it stalls for 10 s.
+- **Pulse Lite (`lite.html`, `lite.js`, `lite.css`).** Smart chips by weekday and hour; last session prefilled and nudged (+1 rep; 12 weighted reps move the weight up); 56 px steppers and a bottom numpad, so the phone keyboard never opens; 2 taps to log; 5-second Undo instead of confirms; inline 🏆 callouts; session mode with automatic rest timer and target sets; hold timer for planks; Classic's circuit trainer loaded on demand; History with edit; Stats; full, locked and import backups; the game link off by default.
+- **Lite is the default.** Existing installs open into Lite once with a note and a Classic button; a saved Classic choice is kept.
+
+### Numbers
+- Lite ready in ~50 ms with 6,000 workouts (Classic 260–600 ms on the same machine). Lite loads under a tenth of Classic's code.
+- Tests: core 47, circuit 37, foundation 17, offline 7, overhaul 14, lite 56 (lite and core also in America/Los_Angeles). All pass.
+
+### Left as is
+- Circuits run in Lite without Classic's circuit coin bonus (no game code there); their workouts are still paid normally by Classic.
+- Coins for many Lite workouts paid at once still respect Classic's daily coin cap.
+- The 30-day plank challenge stays in Classic (it is part of the reward system); Lite has a hold timer.
+
 ## 2026-10-31 · Milestone 3: game feel, bonds, Adventure revamp
 
 **Creative direction (agreed with Murtadha)**

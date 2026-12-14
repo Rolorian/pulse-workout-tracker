@@ -6,7 +6,7 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   const errs = [], net = [], fails = []; const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? ' · ' + JSON.stringify(extra) : '')); if (!cond) fails.push(name); };
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/vibrate|favicon/i.test(m.text())) errs.push(m.text()); });
   page.on('request', (r) => { if (!r.url().startsWith(URL)) net.push(r.url()); }); page.on('dialog', (d) => d.accept());
-  await page.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
+  await page.addInitScript(() => { window.__PULSE_TEST = true; try { localStorage.setItem('pulse-mode-v1', 'classic'); } catch (e) { /* about:blank */ } /* these suites test Classic */ window.__PULSE_TEST_NOPOPUP = true; });
   await page.goto(URL + '/index.html', { waitUntil: 'networkidle' });
   await page.evaluate(() => { localStorage.clear(); const W = []; let id = 1; for (let back = 5; back >= 1; back--) { const d = new Date(); d.setDate(d.getDate() - back); W.push({ id: id++, exercise: 'Press-ups', amount: 15, sets: 3, unit: 'reps', date: dateKey(d), time: '18:00' }); } localStorage.setItem('pulse-workouts-v2', JSON.stringify(W)); });
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(900);

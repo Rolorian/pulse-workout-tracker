@@ -8,9 +8,24 @@ Polished offline-first personal workout tracker (PWA).
 
 Open index.html in a modern browser. Data is stored in localStorage on that device/browser.
 
+TWO APPS, ONE SET OF WORKOUTS
+- Pulse Lite (lite.html) is the default: a fast, quiet daily logger. Smart exercise chips,
+  last session prefilled and nudged up, 2 taps to log a set, session mode with an automatic
+  rest timer, hold timer, circuits, history, stats, backups. No game code is loaded.
+- Pulse Classic (index.html) is the full app with the Realm, loot, rivals, pets and the rest.
+- Switch in Settings (either app). Every switch keeps a dated copy of all saves on the phone;
+  Settings → Switch backups → Restore puts the newest back in one tap (tap again to undo).
+- index.html?classic always opens Classic for that visit. If Lite fails to start, Classic
+  opens and says why. Classic pays rewards for Lite workouts the next time it runs, once.
+
 FILES
-- index.html ............ the core tracker (HTML + CSS + the main script: logging, timers,
-                          streaks, skills/levels, achievements, history, stats)
+- index.html ............ Pulse Classic (HTML + CSS + the main script: logging, timers,
+                          skills/levels, achievements, history, stats); routes to Lite first
+- lite.html, lite.js, lite.css .. Pulse Lite
+- core.js ............... shared by both: workout data, custom exercises, settings, routines,
+                          rest days, streaks, personal bests, sound and haptics
+- mode.js ............... Lite/Classic switch, switch backups and restore
+- circuit.css ........... circuit trainer styles (Classic, and Lite when Circuits is opened)
 - safestore.js .......... save safety, loaded first: guarded writes, damaged-save repair,
                           daily safety copies, schema/migrations
 - *.js (root) ........... feature modules loaded after the core, each adding to the shared

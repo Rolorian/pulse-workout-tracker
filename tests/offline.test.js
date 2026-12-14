@@ -7,7 +7,7 @@ const URL = process.env.PULSE_URL || 'http://localhost:8782';
   const errs = [], fails = []; const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? ' · ' + JSON.stringify(extra) : '')); if (!cond) fails.push(name); };
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/vibrate|favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/i.test(m.text())) errs.push(m.text()); });
   page.on('dialog', (d) => d.accept());
-  await page.addInitScript(() => { window.__PULSE_TEST = true; window.__PULSE_TEST_NOPOPUP = true; });
+  await page.addInitScript(() => { window.__PULSE_TEST = true; try { localStorage.setItem('pulse-mode-v1', 'classic'); } catch (e) { /* about:blank */ } /* these suites test Classic */ window.__PULSE_TEST_NOPOPUP = true; });
   await page.goto(URL + '/index.html', { waitUntil: 'networkidle' });
   const sw = await page.evaluate(async () => { if (!navigator.serviceWorker) return 'none'; const r = await navigator.serviceWorker.ready; const w = r.active; if (w && w.state !== 'activated') await new Promise((res) => { w.addEventListener('statechange', () => w.state === 'activated' && res()); setTimeout(res, 5000); }); return w ? w.state : 'no-active'; });
   ok('service worker installs and activates', sw === 'activated', sw);

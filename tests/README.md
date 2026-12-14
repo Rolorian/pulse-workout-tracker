@@ -20,6 +20,7 @@ Or by hand:
 | `foundation.test.js` | Home layout, the save safety layer (repair, storage full, restore), backups, precache list, Adventure navigation |
 | `offline.test.js` | Service worker install, booting and logging with no network, offline fallbacks |
 | `overhaul.test.js` | Pets, muscle map, coach notes, locked backups, accessibility labels, boss rematches, challenges, dungeons |
+| `lite.test.js` | Pulse Lite on an iPhone 13: Lite as default, Lite/Classic round trips, switch backups and one-tap restore, `?classic`, fallback to Classic when Lite fails or a file is missing, smart chips, prefill and nudges, 2-tap logging, steppers and numpad, inline bests, Undo, session mode and rest timer, hold timer, circuits, History edit, Stats, export and import, payouts for Lite sets, start-up speed on 6,000 logs, offline, screen fit. Also runs in America/Los_Angeles |
 | `balance.sim.js` | Combat balance simulation (prints a table; no pass/fail) |
 
 Tooling: Playwright only (already used by the project). No `package.json` and no

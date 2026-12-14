@@ -423,6 +423,11 @@
   window.render = render; // circuit.js redraws through this
   G.lite = { render, show, remove, openEdit, bestStreak, smartChips, suggest, nudge, pick, logSet, startSession, endSession, openCircuits, get session() { return S; }, get cur() { return cur; }, get tab() { return tab; } };
   render();
-  const msg = G.mode.arrivalMessage(); if (msg) showToast(msg, null, null, 6000);
+  const msg = G.mode.arrivalMessage();
+  if (msg) showToast(msg, null, null, 6000);
+  else if (!localStorage.getItem(G.mode.KEYS.MODE)) { // first open since Lite became the default: say so once, Classic one tap away
+    localStorage.setItem(G.mode.KEYS.MODE, 'lite');
+    if (workouts.length) showToast('This is Pulse Lite: same workouts, less clutter.', 'Classic', () => G.mode.switchTo('classic'), 8000);
+  }
   window.__liteUp = true;
 })();
